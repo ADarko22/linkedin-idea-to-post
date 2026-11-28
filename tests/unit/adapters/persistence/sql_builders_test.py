@@ -6,10 +6,19 @@ from linkedin_idea_to_post.adapters.persistence.sql_builders import (
     build_embedding_search_sql,
     build_full_text_search_sql,
     build_get_all_posts_sql,
+    build_hashtag_clusters_sql,
     prepare_fts_expression,
 )
 from linkedin_idea_to_post.domain.embedding import TextEmbedding
+from linkedin_idea_to_post.domain.insights import ClusterMode, ClusterQuery
 from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.query import (
+    ClusterSortField,
+    MatchMode,
+    MultiValueFilter,
+    PostSortField,
+    SortDirection,
+)
 from linkedin_idea_to_post.domain.retrieval import (
     FullTextPostSearchQuery,
     VectorPostSearchQuery,
@@ -189,3 +198,49 @@ def test_build_get_all_with_filter_query_on_invalid_limit_raises_error():
 def test_build_get_all_with_filter_query_on_invalid_page_raises_error():
     with pytest.raises(ValueError):
         build_get_all_posts_sql(PostGetQuery(page=0))
+
+
+def test_build_get_all_posts_sql_with_hashtags_and_sorting():
+    query_or = PostGetQuery(
+        hashtags=MultiValueFilter(values=["#AI", "python"], match_mode=MatchMode.OR),
+        sort_by=PostSortField.WORD_COUNT,
+        sort_direction=SortDirection.ASC,
+        limit=15,
+        page=2,
+    )
+    sql_or, params_or = build_get_all_posts_sql(query_or)
+    assert "EXISTS (SELECT 1 FROM post_hashtags ph" in sql_or
+    assert "CAST(json_extract(doc, '$.word_count') AS INTEGER) ASC, id ASC" in sql_or
+    assert params_or == ["ai", "python", 15, 15]
+
+    query_and = PostGetQuery(
+        hashtags=MultiValueFilter(values=["AI", "#ML"], match_mode=MatchMode.AND),
+        sort_by=PostSortField.UPDATED_AT,
+        sort_direction=SortDirection.DESC,
+    )
+    sql_and, params_and = build_get_all_posts_sql(query_and)
+    assert "HAVING COUNT(DISTINCT ph.hashtag) = ?" in sql_and
+    assert "json_extract(doc, '$.updated_at') DESC, id DESC" in sql_and
+    assert params_and == ["ai", "ml", 2, 50, 0]
+
+
+def test_build_hashtag_clusters_sql_and_validation():
+    sql, params = build_hashtag_clusters_sql(
+        ClusterQuery(
+            hashtags=MultiValueFilter(values=["#AI"], match_mode=MatchMode.OR),
+            sort_by=ClusterSortField.COUNT,
+            sort_direction=SortDirection.ASC,
+            limit=10,
+            page=2,
+        )
+    )
+    assert "FROM post_hashtags ph" in sql
+    assert "GROUP BY ph.hashtag" in sql
+    assert "ORDER BY post_count ASC, ph.hashtag ASC" in sql
+    assert params == ["ai", 10, 10]
+
+    with pytest.raises(ValueError):
+        build_hashtag_clusters_sql(ClusterQuery(mode=ClusterMode.SEMANTIC))
+
+    with pytest.raises(ValueError):
+        build_hashtag_clusters_sql(ClusterQuery(limit=0))

@@ -3,6 +3,12 @@ from uuid import UUID
 
 from linkedin_idea_to_post.adapters.persistence.sql_builders import (
     build_get_all_posts_sql,
+    build_hashtag_clusters_sql,
+)
+from linkedin_idea_to_post.domain.insights import (
+    ClusterMode,
+    ClusterQuery,
+    TopicCluster,
 )
 from linkedin_idea_to_post.domain.post import Post
 from linkedin_idea_to_post.domain.post_helpers import sanitize_body
@@ -57,3 +63,16 @@ class SqlitePostStorage(PostStorage):
         sql_query, params = build_get_all_posts_sql(query)
         rows = self._db_connection.execute(sql_query, params).fetchall()
         return [Post.model_validate_json(row["doc"]) for row in rows]
+
+    def get_hashtag_clusters(self, query: ClusterQuery) -> list[TopicCluster]:
+        sql_query, params = build_hashtag_clusters_sql(query)
+        rows = self._db_connection.execute(sql_query, params).fetchall()
+        return [
+            TopicCluster(
+                key=row["hashtag"],
+                label=f"#{row['hashtag']}",
+                count=int(row["post_count"]),
+                mode=ClusterMode.HASHTAG,
+            )
+            for row in rows
+        ]

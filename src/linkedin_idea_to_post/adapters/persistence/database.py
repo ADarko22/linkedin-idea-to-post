@@ -43,6 +43,27 @@ _TRIGGERS_SQL = """
             (SELECT group_concat(value, ' ') FROM json_each(NEW.doc, '$.hashtags'))
         );
     END;
+    CREATE TRIGGER IF NOT EXISTS update_post_hashtags_after_insert_on_posts AFTER INSERT ON posts
+    BEGIN
+        INSERT OR IGNORE INTO post_hashtags (post_id, hashtag)
+        SELECT NEW.id, LOWER(LTRIM(TRIM(value), '#'))
+        FROM json_each(NEW.doc, '$.hashtags')
+        WHERE TRIM(value) != '';
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS update_post_hashtags_after_delete_on_posts AFTER DELETE ON posts
+    BEGIN
+        DELETE FROM post_hashtags WHERE post_id = OLD.id;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS update_post_hashtags_after_update_on_posts AFTER UPDATE ON posts
+    BEGIN
+        DELETE FROM post_hashtags WHERE post_id = OLD.id;
+        INSERT OR IGNORE INTO post_hashtags (post_id, hashtag)
+        SELECT NEW.id, LOWER(LTRIM(TRIM(value), '#'))
+        FROM json_each(NEW.doc, '$.hashtags')
+        WHERE TRIM(value) != '';
+    END;
 """
 
 _FTS_TABLE_SQL = """
@@ -67,7 +88,16 @@ _SCHEMA_SQL = (
     + _FTS_TABLE_SQL
     + _TRIGGERS_SQL
     + """
-    -- 4. Post Embedding Vectors for Semantic Search Index
+    -- 4. Normalized Hashtag Index
+    CREATE TABLE IF NOT EXISTS post_hashtags (
+        post_id TEXT NOT NULL,
+        hashtag TEXT NOT NULL,
+        PRIMARY KEY (post_id, hashtag),
+        FOREIGN KEY (post_id) REFERENCES posts (id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_hashtag_post ON post_hashtags (hashtag, post_id);
+
+    -- 5. Post Embedding Vectors for Semantic Search Index
     CREATE TABLE IF NOT EXISTS post_embeddings (
         post_id TEXT PRIMARY KEY,
         model_name TEXT NOT NULL,
@@ -116,13 +146,34 @@ def _migrate_posts_sanitized_body(conn: sqlite3.Connection) -> bool:
     return True
 
 
+def _has_table(conn: sqlite3.Connection, table_name: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        (table_name,),
+    ).fetchone()
+    return row is not None
+
+
+def _backfill_post_hashtags(conn: sqlite3.Connection) -> None:
+    with conn:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO post_hashtags (post_id, hashtag)
+            SELECT p.id, LOWER(LTRIM(TRIM(j.value), '#'))
+            FROM posts p, json_each(p.doc, '$.hashtags') j
+            WHERE TRIM(j.value) != ''
+            """
+        )
+
+
 def create_sqlite_connection(settings: PersistenceSettings) -> sqlite3.Connection:
     conn = sqlite3.connect(settings.db_path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
-    migrated = _migrate_posts_sanitized_body(conn)
+    had_post_hashtags = _has_table(conn, "post_hashtags")
+    migrated_sanitized = _migrate_posts_sanitized_body(conn)
     conn.executescript(_SCHEMA_SQL)
-    if migrated:
+    if migrated_sanitized:
         with conn:
             conn.execute(
                 """
@@ -134,4 +185,6 @@ def create_sqlite_connection(settings: PersistenceSettings) -> sqlite3.Connectio
                 FROM posts
                 """
             )
+    if not had_post_hashtags:
+        _backfill_post_hashtags(conn)
     return conn

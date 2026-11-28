@@ -1,6 +1,16 @@
 import re
 from typing import Any
 
+from linkedin_idea_to_post.domain.insights import ClusterMode, ClusterQuery
+from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.query import (
+    ClusterSortField,
+    MatchMode,
+    MultiValueFilter,
+    PostSortField,
+    SortDirection,
+    normalize_hashtags,
+)
 from linkedin_idea_to_post.domain.retrieval import (
     FullTextPostSearchQuery,
     VectorPostSearchQuery,
@@ -25,6 +35,74 @@ DELETE_POST_SQL = "DELETE FROM posts WHERE id = ?"
 GET_POST_SQL = "SELECT doc FROM posts WHERE id = ?"
 
 
+_POST_SORT_SQL: dict[PostSortField, str] = {
+    PostSortField.CREATED_AT: "json_extract(doc, '$.created_at')",
+    PostSortField.UPDATED_AT: "json_extract(doc, '$.updated_at')",
+    PostSortField.WORD_COUNT: "CAST(json_extract(doc, '$.word_count') AS INTEGER)",
+}
+
+_CLUSTER_SORT_SQL: dict[ClusterSortField, str] = {
+    ClusterSortField.COUNT: "post_count",
+    ClusterSortField.LABEL: "ph.hashtag",
+}
+
+
+def _sql_direction(direction: SortDirection) -> str:
+    return "ASC" if direction == SortDirection.ASC else "DESC"
+
+
+def _append_status_origin_clauses(
+    clauses: list[str],
+    params: list[Any],
+    *,
+    statuses: list[PostStatus],
+    origins: list[PostOrigin],
+    doc_expr: str = "posts.doc",
+) -> None:
+    if statuses:
+        placeholders = ",".join("?" for _ in statuses)
+        clauses.append(f"json_extract({doc_expr}, '$.status') IN ({placeholders})")
+        params.extend([s.value for s in statuses])
+
+    if origins:
+        placeholders = ",".join("?" for _ in origins)
+        clauses.append(f"json_extract({doc_expr}, '$.origin') IN ({placeholders})")
+        params.extend([o.value for o in origins])
+
+
+def _append_hashtag_clauses(
+    clauses: list[str],
+    params: list[Any],
+    *,
+    hashtags: MultiValueFilter[str],
+    id_expr: str = "posts.id",
+) -> None:
+    tags = normalize_hashtags(hashtags.values)
+    if not tags:
+        return
+
+    placeholders = ",".join("?" for _ in tags)
+    if hashtags.match_mode == MatchMode.AND:
+        clauses.append(
+            f"{id_expr} IN ("
+            f"SELECT ph.post_id FROM post_hashtags ph "
+            f"WHERE ph.hashtag IN ({placeholders}) "
+            f"GROUP BY ph.post_id "
+            f"HAVING COUNT(DISTINCT ph.hashtag) = ?"
+            f")"
+        )
+        params.extend(tags)
+        params.append(len(tags))
+    else:
+        clauses.append(
+            f"EXISTS ("
+            f"SELECT 1 FROM post_hashtags ph "
+            f"WHERE ph.post_id = {id_expr} AND ph.hashtag IN ({placeholders})"
+            f")"
+        )
+        params.extend(tags)
+
+
 def prepare_fts_expression(text: str) -> str:
     raw_tokens = re.findall(r"[a-zA-Z0-9]+", text.lower())
     unique_tokens = list(
@@ -46,15 +124,12 @@ def build_full_text_search_sql(
     clauses = ["posts_fts MATCH ?"]
     params: list[Any] = [fts_expression]
 
-    if query.statuses:
-        placeholders = ",".join("?" for _ in query.statuses)
-        clauses.append(f"json_extract(posts.doc, '$.status') IN ({placeholders})")
-        params.extend([s.value for s in query.statuses])
-
-    if query.origins:
-        placeholders = ",".join("?" for _ in query.origins)
-        clauses.append(f"json_extract(posts.doc, '$.origin') IN ({placeholders})")
-        params.extend([o.value for o in query.origins])
+    _append_status_origin_clauses(
+        clauses, params, statuses=query.statuses, origins=query.origins
+    )
+    _append_hashtag_clauses(
+        clauses, params, hashtags=query.hashtags, id_expr="posts.id"
+    )
 
     sql = f"""
         SELECT posts.doc, bm25(posts_fts) AS score
@@ -77,15 +152,12 @@ def build_embedding_search_sql(
         query.search_text_embedding.dimensions,
     ]
 
-    if query.statuses:
-        placeholders = ",".join("?" for _ in query.statuses)
-        clauses.append(f"json_extract(posts.doc, '$.status') IN ({placeholders})")
-        params.extend([s.value for s in query.statuses])
-
-    if query.origins:
-        placeholders = ",".join("?" for _ in query.origins)
-        clauses.append(f"json_extract(posts.doc, '$.origin') IN ({placeholders})")
-        params.extend([o.value for o in query.origins])
+    _append_status_origin_clauses(
+        clauses, params, statuses=query.statuses, origins=query.origins
+    )
+    _append_hashtag_clauses(
+        clauses, params, hashtags=query.hashtags, id_expr="posts.id"
+    )
 
     sql = f"""
         SELECT posts.doc, post_embeddings.vector
@@ -103,24 +175,56 @@ def build_get_all_posts_sql(query: PostGetQuery) -> tuple[str, list[Any]]:
     clauses: list[str] = []
     params: list[Any] = []
 
-    if query.statuses:
-        placeholders = ",".join("?" for _ in query.statuses)
-        clauses.append(f"json_extract(doc, '$.status') IN ({placeholders})")
-        params.extend([s.value for s in query.statuses])
-
-    if query.origins:
-        placeholders = ",".join("?" for _ in query.origins)
-        clauses.append(f"json_extract(doc, '$.origin') IN ({placeholders})")
-        params.extend([o.value for o in query.origins])
+    _append_status_origin_clauses(
+        clauses,
+        params,
+        statuses=query.statuses,
+        origins=query.origins,
+        doc_expr="doc",
+    )
+    _append_hashtag_clauses(clauses, params, hashtags=query.hashtags, id_expr="id")
 
     where_clause = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     offset = (query.page - 1) * query.limit
+    sort_expr = _POST_SORT_SQL[query.sort_by]
+    direction = _sql_direction(query.sort_direction)
 
     sql = f"""
         SELECT doc
         FROM posts
         {where_clause}
-        ORDER BY json_extract(doc, '$.created_at') DESC, id DESC
+        ORDER BY {sort_expr} {direction}, id {direction}
+        LIMIT ? OFFSET ?
+    """.strip()
+    params.extend([query.limit, offset])
+    return sql, params
+
+
+def build_hashtag_clusters_sql(query: ClusterQuery) -> tuple[str, list[Any]]:
+    if query.mode != ClusterMode.HASHTAG:
+        raise ValueError(f"Unsupported cluster mode for SQL builder: {query.mode}")
+    if query.limit < 1 or query.page < 1:
+        raise ValueError("limit or page must be positive")
+
+    clauses: list[str] = []
+    params: list[Any] = []
+
+    _append_hashtag_clauses(
+        clauses, params, hashtags=query.hashtags, id_expr="ph.post_id"
+    )
+
+    where_clause = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    offset = (query.page - 1) * query.limit
+    sort_expr = _CLUSTER_SORT_SQL[query.sort_by]
+    direction = _sql_direction(query.sort_direction)
+    tie_break = ", ph.hashtag ASC" if query.sort_by == ClusterSortField.COUNT else ""
+
+    sql = f"""
+        SELECT ph.hashtag, COUNT(DISTINCT ph.post_id) AS post_count
+        FROM post_hashtags ph
+        {where_clause}
+        GROUP BY ph.hashtag
+        ORDER BY {sort_expr} {direction}{tie_break}
         LIMIT ? OFFSET ?
     """.strip()
     params.extend([query.limit, offset])

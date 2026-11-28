@@ -6,9 +6,17 @@ This directory contains the application's persistence layer, responsible for sto
 
 ### [SqlitePostStorage](sqlite_post_storage.py)
 
-The `SqlitePostStorage` implements `PostGetQuery` using SQLite to perform CRUD operations on`Post` objects.
+The `SqlitePostStorage` implements `PostStorage` (`get`, `save`, `delete`, `get_all`, and `get_hashtag_clusters`) using SQLite.
 
 Each post is stored as a complete JSON document, keyed by its post ID, into the `posts` table.
+
+#### Normalized Hashtag Index (`post_hashtags` & `idx_hashtag_post`)
+
+To support fast multi-hashtag `AND`/`OR` filtering and topic count aggregations without scanning JSON documents on every read:
+
+* **Index Table:** `post_hashtags (post_id TEXT, hashtag TEXT)` with composite primary key `(post_id, hashtag)`, foreign key `ON DELETE CASCADE` to `posts(id)`, and covering index `idx_hashtag_post` on `(hashtag, post_id)`.
+* **Trigger Synchronization:** `AFTER INSERT`, `AFTER UPDATE`, and `AFTER DELETE` triggers on `posts` extract and normalize `$.hashtags` via `json_each` so `post_hashtags` stays automatically synchronized.
+* **Startup Migration:** Existing databases without `post_hashtags` are automatically backfilled on connection initialization.
 
 ### [sqlite_post_embedding_storage.py](sqlite_post_embedding_storage.py)
 

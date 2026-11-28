@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from linkedin_idea_to_post.domain.insights import ClusterQuery, TopicCluster
 from linkedin_idea_to_post.domain.post import (
     Post,
     PostEmbedding,
@@ -36,6 +37,8 @@ class PostStorage(Protocol):
     def get(self, post_id: UUID) -> Post | None: ...
 
     def get_all(self, query: PostGetQuery) -> list[Post]: ...
+
+    def get_hashtag_clusters(self, query: ClusterQuery) -> list[TopicCluster]: ...
 
 
 class PostEmbeddingStorage(Protocol):

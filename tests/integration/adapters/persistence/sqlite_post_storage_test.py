@@ -1,6 +1,6 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -282,3 +282,114 @@ def test_sanitized_body_is_persisted_outside_doc_and_migrated_for_legacy_db(
     ).fetchall()
     assert len(fts_hits) == 1
     migrated_conn.close()
+
+
+def test_post_hashtags_index_triggers_and_cluster_queries(tmp_path: Path):
+    from linkedin_idea_to_post.domain.insights import ClusterQuery
+    from linkedin_idea_to_post.domain.query import (
+        ClusterSortField,
+        MatchMode,
+        MultiValueFilter,
+        PostSortField,
+        SortDirection,
+    )
+
+    db_path = tmp_path / "hashtags.db"
+    conn = create_sqlite_connection(PersistenceSettings(db_path=db_path))
+    storage = SqlitePostStorage(conn)
+
+    now = datetime.now(UTC)
+    p1 = Post(
+        id=uuid4(),
+        url=None,
+        body="First post #ai #python",
+        hashtags={"ai", "python"},
+        origin=PostOrigin.HUMAN,
+        status=PostStatus.PUBLISHED,
+        created_at=now - timedelta(days=2),
+        updated_at=now - timedelta(days=2),
+    )
+    p2 = Post(
+        id=uuid4(),
+        url=None,
+        body="Second post #ai #ml",
+        hashtags={"ai", "ml"},
+        origin=PostOrigin.HUMAN,
+        status=PostStatus.PUBLISHED,
+        created_at=now - timedelta(days=1),
+        updated_at=now - timedelta(days=1),
+    )
+    p3 = Post(
+        id=uuid4(),
+        url=None,
+        body="Third post with extra words here #python",
+        hashtags={"python"},
+        origin=PostOrigin.AI_DRAFT,
+        status=PostStatus.DRAFT,
+        created_at=now,
+        updated_at=now,
+    )
+    for post in (p1, p2, p3):
+        storage.save(post)
+    conn.commit()
+
+    # Clusters sorted by count DESC
+    clusters_desc = storage.get_hashtag_clusters(
+        ClusterQuery(sort_by=ClusterSortField.COUNT, sort_direction=SortDirection.DESC)
+    )
+    assert [(c.key, c.count) for c in clusters_desc] == [
+        ("ai", 2),
+        ("python", 2),
+        ("ml", 1),
+    ]
+
+    # Clusters sorted by count ASC with pagination
+    clusters_asc = storage.get_hashtag_clusters(
+        ClusterQuery(
+            sort_by=ClusterSortField.COUNT,
+            sort_direction=SortDirection.ASC,
+            limit=2,
+            page=1,
+        )
+    )
+    assert [(c.key, c.count) for c in clusters_asc] == [("ml", 1), ("ai", 2)]
+
+    # Multi-hashtag OR vs AND filtering on posts
+    or_posts = storage.get_all(
+        PostGetQuery(
+            hashtags=MultiValueFilter(values=["ai", "python"], match_mode=MatchMode.OR)
+        )
+    )
+    assert {p.id for p in or_posts} == {p1.id, p2.id, p3.id}
+
+    and_posts = storage.get_all(
+        PostGetQuery(
+            hashtags=MultiValueFilter(values=["ai", "python"], match_mode=MatchMode.AND)
+        )
+    )
+    assert [p.id for p in and_posts] == [p1.id]
+
+    # Sort by word_count ASC
+    sorted_by_words = storage.get_all(
+        PostGetQuery(sort_by=PostSortField.WORD_COUNT, sort_direction=SortDirection.ASC)
+    )
+    assert [p.id for p in sorted_by_words] == [p1.id, p2.id, p3.id]
+
+    # Update trigger updates post_hashtags
+    updated_p3 = p3.model_copy(update={"hashtags": {"rust"}})
+    storage.save(updated_p3)
+    conn.commit()
+    clusters_after_update = storage.get_hashtag_clusters(ClusterQuery())
+    assert ("rust", 1) in [(c.key, c.count) for c in clusters_after_update]
+    assert ("python", 1) in [(c.key, c.count) for c in clusters_after_update]
+
+    # Delete trigger removes post_hashtags
+    storage.delete(p1.id)
+    conn.commit()
+    clusters_after_delete = storage.get_hashtag_clusters(ClusterQuery())
+    assert {c.key: c.count for c in clusters_after_delete} == {
+        "ai": 1,
+        "ml": 1,
+        "rust": 1,
+    }
+    conn.close()
