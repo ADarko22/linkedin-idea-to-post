@@ -41,6 +41,9 @@ def app_shell(title: str, icon: str, tabs: Sequence[TabSpec]) -> None:
         primary=styles.COLOR_PRIMARY,
         secondary=styles.COLOR_SECONDARY,
         accent=styles.COLOR_ACCENT,
+        positive=styles.COLOR_POSITIVE,
+        warning=styles.COLOR_WARNING,
+        negative=styles.COLOR_NEGATIVE,
     )
     dark = ui.dark_mode(value=False)
 
@@ -57,10 +60,11 @@ def app_shell(title: str, icon: str, tabs: Sequence[TabSpec]) -> None:
                         .classes(LayoutClass.APP_TAB_BAR)
                         .props(Props.TABS_HEADER) as tab_bar
                     ):
-                        tab_widgets = [
-                            ui.tab(spec.label, icon=spec.icon).props("inline-label")
-                            for spec in tabs
-                        ]
+                        tab_widgets = []
+                        for spec in tabs:
+                            tab_w = ui.tab(spec.label, icon=spec.icon)
+                            tab_w.tooltip(spec.label)
+                            tab_widgets.append(tab_w)
 
                     theme_btn = primitives.icon_button(
                         "dark_mode", tooltip="Toggle dark / light theme"

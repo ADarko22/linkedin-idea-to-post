@@ -8,7 +8,11 @@ from nicegui import ui
 
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
 from linkedin_idea_to_post.ui.gui import layout, primitives
-from linkedin_idea_to_post.ui.gui.helpers import format_hashtags, post_short_preview
+from linkedin_idea_to_post.ui.gui.helpers import (
+    format_hashtags,
+    format_word_count,
+    post_short_preview,
+)
 
 
 def format_created_at(post: Post) -> str:
@@ -43,6 +47,7 @@ def post_summary_card(post: Post, on_select: Callable[[Post], Any]) -> ui.card:
     with card, primitives.row(justify="between", no_wrap=True, gap="md"):
         primitives.text(post_short_preview(post), tone="preview", grow=True)
         with primitives.row(full_width=False, shrink=True, gap="sm", no_wrap=True):
+            primitives.text(format_word_count(post), tone="mono", shrink=True)
             primitives.text(format_short_date(post), tone="mono", shrink=True)
             post_pill(post)
     return card
@@ -51,12 +56,11 @@ def post_summary_card(post: Post, on_select: Callable[[Post], Any]) -> ui.card:
 def expandable_post_card(
     post: Post,
     *,
-    selected: bool,
+    selected: bool = False,
     on_toggle: Callable[[bool, ui.checkbox], Any] | None = None,
     badge_text: str | None = None,
-    badge_color: str = "grey-7",
     accent: Literal["manual", "suggested"] | None = None,
-    trailing_controls: Callable[[], None] | None = None,
+    trailing_controls: Callable[[], Any] | None = None,
 ) -> tuple[ui.card, ui.checkbox]:
     card = layout.panel_card(size="compact", accent=accent)
     with card, primitives.row(align="start", no_wrap=True):
@@ -72,8 +76,10 @@ def expandable_post_card(
             preview.bind_visibility_from(
                 exp, "value", backward=lambda expanded: not expanded
             )
-            if badge_text:
-                primitives.pill(badge_text)
+            with primitives.row(full_width=False, shrink=True, gap="xs", no_wrap=True):
+                primitives.text(format_word_count(post), tone="mono", shrink=True)
+                if badge_text:
+                    primitives.pill(badge_text)
 
         if trailing_controls is not None:
             trailing_controls()
@@ -152,9 +158,13 @@ class PostReaderModal:
         resolved_height = _HEIGHT_MAP.get(body_height, "md")
         with layout.modal_dialog(resolved_size, blur=blur) as (dialog, _):
             self.dialog = dialog
+            self._has_custom_title = title is not None
             if title is not None:
-                layout.modal_header(title, dialog.close)
-                self._meta = None
+                with primitives.row(justify="between"):
+                    with primitives.row(full_width=False, gap="sm", align="baseline"):
+                        primitives.heading(title, level=1)
+                        self._meta = primitives.text("", tone="mono")
+                    primitives.icon_button("close", on_click=dialog.close)
                 self._badge = None
             else:
                 with primitives.row(justify="between", wrap=True):
@@ -214,7 +224,11 @@ class PostReaderModal:
     ) -> None:
         self.set_edit_mode(False)
         if self._meta is not None:
-            self._meta.set_text(format_created_at(post))
+            wc = format_word_count(post, compact=False)
+            meta_text = (
+                wc if self._has_custom_title else f"{format_created_at(post)} · {wc}"
+            )
+            self._meta.set_text(meta_text)
         if self._badge is not None:
             self._badge.set_text(format_post_badge(post.origin, post.status))
             primitives.set_badge_color(self._badge, status_badge_color(post.status))
@@ -250,20 +264,19 @@ def search_result_card(
             clickable=True,
         )
         preview.on("click", lambda _, p=post: on_preview(p))
-        with primitives.row(full_width=False, gap="xs", shrink=True):
+        with primitives.row(full_width=False, gap="xs", shrink=True, no_wrap=True):
+            primitives.text(format_word_count(post), tone="mono", shrink=True)
             primitives.button(
                 "Voice",
-                icon="add_circle",
+                icon="add",
                 variant="outline",
-                color="primary",
                 size="xs",
                 on_click=lambda _, p=post: on_add_voice(p),
             )
             primitives.button(
                 "Knowledge",
-                icon="add_circle",
+                icon="add",
                 variant="outline",
-                color="teal",
                 size="xs",
                 on_click=lambda _, p=post: on_add_knowledge(p),
             )

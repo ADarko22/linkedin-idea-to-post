@@ -1,8 +1,13 @@
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, field_validator
+from pydantic import AwareDatetime, BaseModel, field_validator, model_validator
+
+
+def count_words(raw_body: str) -> int:
+    return len(raw_body.split())
 
 
 class UtcAwareBaseModel(BaseModel):
@@ -31,9 +36,17 @@ class Post(UtcAwareBaseModel):
     id: UUID
     url: str | None
     body: str
+    word_count: int = 0
     hashtags: set[str]
     origin: PostOrigin
     status: PostStatus
+
+    # fallback for old posts imported
+    @model_validator(mode="after")
+    def _populate_word_count(self) -> Self:
+        if "word_count" not in self.model_fields_set:
+            self.word_count = count_words(self.body)
+        return self
 
 
 class PostEmbedding(UtcAwareBaseModel):

@@ -72,10 +72,14 @@ def build_import_tab(ctx: AppContext) -> None:
                     select_all_btn = primitives.button("All", variant="flat")
                     select_none_btn = primitives.button("None", variant="flat")
                     cancel_btn = primitives.button(
-                        "Cancel", icon="close", variant="outline"
+                        "Cancel",
+                        icon="close",
+                        variant="flat",
+                        hover_label=True,
+                        tooltip="Cancel",
                     )
                     import_btn = primitives.button(
-                        "Import Selected", icon="check", variant="positive"
+                        "Import", icon="check", variant="positive"
                     )
 
             errors_expansion, errors_box = layout.warning_expansion(

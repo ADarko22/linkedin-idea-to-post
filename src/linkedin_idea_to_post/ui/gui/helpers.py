@@ -28,3 +28,10 @@ def format_hashtags(post: Post) -> str:
     return " ".join(
         tag if tag.startswith("#") else f"#{tag}" for tag in sorted(post.hashtags)
     )
+
+
+def format_word_count(post: Post, *, compact: bool = True) -> str:
+    if compact:
+        return f"{post.word_count}w"
+    unit = "word" if post.word_count == 1 else "words"
+    return f"{post.word_count} {unit}"

@@ -73,7 +73,11 @@ def build_draft_tab(ctx: AppContext) -> None:
                 )
                 with primitives.row(full_width=False, gap="xs", shrink=True):
                     build_btn = primitives.button(
-                        "Build Context", icon="auto_awesome", variant="outline"
+                        "Context",
+                        icon="auto_awesome",
+                        variant="outline",
+                        hover_label=True,
+                        tooltip="Build context from archive",
                     )
                     gen_btn = primitives.button(
                         "Generate", icon="edit_note", variant="primary"
@@ -93,15 +97,25 @@ def build_draft_tab(ctx: AppContext) -> None:
 
             with primitives.row(justify="between", wrap=True, shrink=True):
                 use_idea_btn = primitives.button(
-                    "Use as Idea", icon="north_west", variant="flat"
+                    "Use as Idea",
+                    icon="north_west",
+                    variant="flat",
+                    hover_label=True,
+                    tooltip="Copy draft to Idea",
                 )
                 use_idea_btn.set_enabled(False)
                 with primitives.row(full_width=False, gap="xs", shrink=True):
                     save_draft_btn = primitives.button(
-                        "Save Draft", icon="save", variant="outline"
+                        "Draft",
+                        icon="save",
+                        variant="outline",
+                        tooltip="Save as Draft",
                     )
                     save_pub_btn = primitives.button(
-                        "Publish", icon="publish", variant="positive"
+                        "Publish",
+                        icon="publish",
+                        variant="positive",
+                        tooltip="Save as Published",
                     )
                     save_draft_btn.set_enabled(False)
                     save_pub_btn.set_enabled(False)

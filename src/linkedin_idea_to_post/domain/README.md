@@ -9,11 +9,12 @@ external implementation details.
 
 Defines the `Post` class, representing a LinkedIn post.
 
-| Attribute    | Description                                                                              |
-|--------------|------------------------------------------------------------------------------------------|
-| **body**     | The post's textual content.                                                              |
-| **hashtags** | The hashtags contained in the post.                                                      |
-| **Metadata** | Additional information associated with the post, such as timestamps, origin, and status. |
+| Attribute      | Description                                                                              |
+|----------------|------------------------------------------------------------------------------------------|
+| **body**       | The post's textual content.                                                              |
+| **word_count** | Number of whitespace-delimited words in `body` (computed automatically if omitted).      |
+| **hashtags**   | The hashtags contained in the post.                                                      |
+| **Metadata**   | Additional information associated with the post, such as timestamps, origin, and status. |
 
 Defines the `PostEmbedding` class, presenting the embedding of a `Post`.
 

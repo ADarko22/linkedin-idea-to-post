@@ -1,46 +1,49 @@
 from __future__ import annotations
 
-COLOR_PRIMARY = "#2563EB"
-COLOR_SECONDARY = "#0F766E"
-COLOR_ACCENT = "#0284C7"
+COLOR_PRIMARY = "#6B7FA6"
+COLOR_SECONDARY = "#5E9B92"
+COLOR_ACCENT = "#7C93B8"
+COLOR_POSITIVE = "#6FA38D"
+COLOR_WARNING = "#C9A56B"
+COLOR_NEGATIVE = "#C47D82"
 
 GLOBAL_CSS = """
 :root {
   --li2p-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --li2p-font-mono: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
-  --li2p-bg: #FAFAFA;
-  --li2p-surface: #FFFFFF;
-  --li2p-surface-subtle: #F4F4F5;
-  --li2p-border: #E4E4E7;
-  --li2p-border-hover: #D4D4D8;
-  --li2p-text: #18181B;
+  --li2p-bg: #F7F8FA;
+  --li2p-surface: rgba(255, 255, 255, 0.92);
+  --li2p-surface-subtle: rgba(107, 127, 166, 0.045);
+  --li2p-border: rgba(39, 39, 42, 0.09);
+  --li2p-border-hover: rgba(107, 127, 166, 0.28);
+  --li2p-text: #27272A;
   --li2p-text-secondary: #52525B;
-  --li2p-text-muted: #71717A;
-  --li2p-hover: #F4F4F5;
-  --li2p-accent-manual-bg: #F0FDFA;
-  --li2p-banner-bg: #ECFDF5;
-  --li2p-banner-border: #A7F3D0;
-  --li2p-banner-text: #065F46;
-  --li2p-warn-bg: #FFFBEB;
-  --li2p-warn-border: #FDE68A;
+  --li2p-text-muted: #8E8E98;
+  --li2p-hover: rgba(107, 127, 166, 0.06);
+  --li2p-accent-manual-bg: rgba(94, 155, 146, 0.06);
+  --li2p-banner-bg: rgba(111, 163, 141, 0.10);
+  --li2p-banner-border: rgba(111, 163, 141, 0.26);
+  --li2p-banner-text: #3F6E5B;
+  --li2p-warn-bg: rgba(201, 165, 107, 0.09);
+  --li2p-warn-border: rgba(201, 165, 107, 0.25);
 }
 
 body.body--dark {
-  --li2p-bg: #09090B;
-  --li2p-surface: #111113;
-  --li2p-surface-subtle: #18181B;
-  --li2p-border: #27272A;
-  --li2p-border-hover: #3F3F46;
-  --li2p-text: #F4F4F5;
-  --li2p-text-secondary: #D4D4D8;
-  --li2p-text-muted: #A1A1AA;
-  --li2p-hover: #1C1C20;
-  --li2p-accent-manual-bg: #042F2E;
-  --li2p-banner-bg: #052E16;
-  --li2p-banner-border: #14532D;
-  --li2p-banner-text: #A7F3D0;
-  --li2p-warn-bg: #271E05;
-  --li2p-warn-border: #78350F;
+  --li2p-bg: #101216;
+  --li2p-surface: rgba(23, 26, 32, 0.92);
+  --li2p-surface-subtle: rgba(255, 255, 255, 0.03);
+  --li2p-border: rgba(255, 255, 255, 0.08);
+  --li2p-border-hover: rgba(124, 147, 184, 0.28);
+  --li2p-text: #E4E4E7;
+  --li2p-text-secondary: #B4B4BC;
+  --li2p-text-muted: #7E7E8A;
+  --li2p-hover: rgba(255, 255, 255, 0.04);
+  --li2p-accent-manual-bg: rgba(94, 155, 146, 0.09);
+  --li2p-banner-bg: rgba(111, 163, 141, 0.10);
+  --li2p-banner-border: rgba(111, 163, 141, 0.24);
+  --li2p-banner-text: #A7D7C5;
+  --li2p-warn-bg: rgba(201, 165, 107, 0.08);
+  --li2p-warn-border: rgba(201, 165, 107, 0.22);
 }
 
 body {
@@ -48,7 +51,8 @@ body {
   background-color: var(--li2p-bg) !important;
   color: var(--li2p-text) !important;
   font-size: 13px;
-  line-height: 1.45;
+  font-weight: 300;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -82,15 +86,21 @@ body {
 }
 .li2p-header .q-tab {
   min-height: 44px;
+  min-width: 44px;
   padding: 0 10px;
+  opacity: 0.62;
+  transition: opacity 0.15s ease;
+}
+.li2p-header .q-tab--active,
+.li2p-header .q-tab:hover {
+  opacity: 1;
 }
 .li2p-header .q-tab__label {
-  font-size: 13px;
-  font-weight: 500;
+  display: none;
 }
 .li2p-header .q-tab__icon {
-  font-size: 17px;
-  margin-right: 5px;
+  font-size: 18px;
+  margin: 0;
 }
 
 .li2p-surface {
@@ -127,66 +137,110 @@ body {
 }
 
 .li2p-accent-manual {
-  border-left: 2px solid #0D9488 !important;
+  border-left: 2px solid rgba(94, 155, 146, 0.55) !important;
   background: var(--li2p-accent-manual-bg) !important;
 }
 .li2p-accent-suggested {
-  border-left: 2px solid var(--li2p-text-muted) !important;
+  border-left: 2px solid var(--li2p-border-hover) !important;
 }
 
 .li2p-heading-1 {
-  font-size: 14.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   color: var(--li2p-text);
   letter-spacing: -0.01em;
 }
 .li2p-heading-2 {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--li2p-text);
 }
 .li2p-text-body {
   font-size: 13px;
+  font-weight: 300;
   color: var(--li2p-text);
 }
 .li2p-text-prose {
   font-size: 13.5px;
-  line-height: 1.6;
+  font-weight: 300;
+  line-height: 1.65;
   color: var(--li2p-text-secondary);
 }
 .li2p-text-preview {
   font-size: 13px;
-  font-weight: 450;
+  font-weight: 400;
   color: var(--li2p-text);
 }
 .li2p-text-muted {
   font-size: 12px;
+  font-weight: 300;
   color: var(--li2p-text-muted);
 }
 .li2p-text-mono {
   font-family: var(--li2p-font-mono);
   font-size: 11.5px;
+  font-weight: 300;
   color: var(--li2p-text-muted);
 }
 .li2p-pill {
   font-size: 11px;
-  font-weight: 500;
-  padding: 1px 6px;
-  border-radius: 4px;
+  font-weight: 400;
+  padding: 1px 7px;
+  border-radius: 999px;
   border: 1px solid var(--li2p-border);
   background: var(--li2p-surface-subtle);
   color: var(--li2p-text-muted);
   white-space: nowrap;
 }
 .li2p-pill-published {
-  color: #0F766E;
-  border-color: rgba(15, 118, 110, 0.25);
-  background: rgba(15, 118, 110, 0.08);
+  color: #4D8278;
+  border-color: rgba(94, 155, 146, 0.28);
+  background: rgba(94, 155, 146, 0.09);
 }
 .li2p-pill-draft {
-  color: #B45309;
-  border-color: rgba(180, 83, 9, 0.25);
-  background: rgba(180, 83, 9, 0.08);
+  color: #A6824B;
+  border-color: rgba(201, 165, 107, 0.30);
+  background: rgba(201, 165, 107, 0.10);
+}
+.q-btn {
+  border-radius: 7px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.01em;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+.q-btn--outline {
+  border-color: var(--li2p-border) !important;
+}
+.li2p-btn-soft {
+  background: rgba(107, 127, 166, 0.12) !important;
+  color: var(--li2p-text) !important;
+}
+.li2p-btn-soft:hover {
+  background: rgba(107, 127, 166, 0.20) !important;
+}
+.li2p-btn-soft-positive {
+  background: rgba(111, 163, 141, 0.14) !important;
+  color: #3F6E5B !important;
+}
+body.body--dark .li2p-btn-soft-positive {
+  color: #A7D7C5 !important;
+}
+.li2p-btn-soft-positive:hover {
+  background: rgba(111, 163, 141, 0.22) !important;
+}
+.li2p-hover-btn .block {
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  margin-left: 0;
+  transition: max-width 0.18s ease, opacity 0.15s ease, margin-left 0.18s ease;
+}
+.li2p-hover-btn:hover .block,
+.li2p-hover-btn:focus-visible .block {
+    max-width: 120px;
+    opacity: 1;
+    margin-left: 6px;
 }
 .li2p-kv-row {
   border-bottom: 1px solid var(--li2p-border);
@@ -234,9 +288,7 @@ class Props:
     FLAT_DENSE = "flat dense"
     OUTLINED_DENSE = "outlined dense"
     OUTLINE_DENSE = "outline dense"
-    TABS_HEADER = (
-        "dense inline-label no-caps active-color=primary indicator-color=primary"
-    )
+    TABS_HEADER = "dense no-caps active-color=primary indicator-color=primary"
     CSV_UPLOAD = "accept=.csv flat bordered"
 
 
@@ -246,7 +298,7 @@ class LayoutClass:
     APP_HEADER_INNER = (
         "w-full max-w-5xl mx-auto px-4 h-12 no-wrap items-center justify-between"
     )
-    APP_TITLE = "text-[14px] font-semibold tracking-tight whitespace-nowrap"
+    APP_TITLE = "text-[14px] font-medium tracking-tight whitespace-nowrap"
     APP_TAB_BAR = "h-12"
     APP_TAB_PANELS = (
         "li2p-tab-panels w-full flex-1 min-h-0 bg-transparent q-pa-none overflow-hidden"

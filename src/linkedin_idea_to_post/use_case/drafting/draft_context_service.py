@@ -115,7 +115,7 @@ class DraftContextService:
         )
 
         word_count_by_id = {
-            post_id: len(post.body.split()) for post_id, post in post_by_id.items()
+            post_id: post.word_count for post_id, post in post_by_id.items()
         }
         reranked = rerank_by_word_count_proximity(
             scored_ids=fused,

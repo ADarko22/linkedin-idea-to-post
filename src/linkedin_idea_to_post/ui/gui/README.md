@@ -28,8 +28,10 @@ The `ui/gui` package follows a 4-layer UI architecture plus NiceGUI-free pure-Py
 
 ## Features & Tabs
 
-* **Posts**: Reactive filtering (Search, Origin, Status, Rows), concise single-line post rows inside a fixed-height scrollable panel, bottom icon pagination, and post inspection/editing via `PostReaderModal`.
-* **New Draft**: Fixed-height 2-column workspace (`Idea` and `Draft`). Enter an idea, search/inspect matching posts and curate **Voice** (style/length tuned) and **Knowledge** (stance-annotated) context items via `DraftContextDialog`, generate a draft, and navigate the last `N` drafts (with their saved context restored on selection; configured via `[drafting].draft_history_limit`, default `10`).
-* **Import CSV**: 2-column workspace for importing historical posts from CSV files into the local archive and viewing import summaries/warnings.
-* **Config**: 2-column workspace for viewing active settings (with secret masking toggle), validating and editing TOML, and **Save & Apply** changes to reload `AppContext` live.
-* **Light / Dark Theme**: Toggle between light and dark palettes from the header theme button.
+The header navbar uses icon-only tabs with hover labels in the following order:
+
+* **Draft**: Fixed-height 2-column workspace (`Idea` and `Draft`). Enter an idea, search/inspect matching posts (with word count metadata) and curate **Voice** (style/length tuned) and **Knowledge** (stance-annotated) context items via `DraftContextDialog`, generate a draft, and navigate the last `N` drafts (with their saved context restored on selection; configured via `[drafting].draft_history_limit`, default `10`).
+* **Posts**: Reactive filtering (Search, Origin, Status, Rows), concise single-line post rows with word count metadata inside a fixed-height scrollable panel, bottom icon pagination, and post inspection/editing via `PostReaderModal`.
+* **Import**: 2-column workspace for importing historical posts from CSV files into the local archive and viewing import summaries/warnings.
+* **Config**: 2-column workspace for viewing active settings (with secret masking toggle), validating and editing TOML, and **Save** changes to reload `AppContext` live.
+* **Light / Dark Theme**: Toggle between low-contrast pastel light and dark palettes from the header theme button.

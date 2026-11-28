@@ -44,7 +44,7 @@ class DraftContextDialog:
             with primitives.row(justify="between", wrap=True):
                 with primitives.row(full_width=False, gap="xs"):
                     ui.icon("tune", size="xs", color="primary")
-                    primitives.heading("Context & Tuning", level=1)
+                    primitives.heading("Context", level=1)
                 with primitives.row(full_width=False, gap="xs"):
                     self._v_badge = primitives.badge(
                         f"Voice 0/{state.voice_limit}", color="blue-grey"
@@ -53,8 +53,8 @@ class DraftContextDialog:
                         f"Knowledge 0/{state.knowledge_limit}", color="blue-grey"
                     )
                     primitives.button(
-                        "Apply & Close",
-                        icon="check_circle",
+                        "Done",
+                        icon="check",
                         variant="positive",
                         on_click=dialog.close,
                     )
@@ -196,16 +196,15 @@ class DraftContextDialog:
     def _open_reader(self, post: Post) -> None:
         def _render_footer(target: Post) -> None:
             primitives.button(
-                "+ Voice",
-                icon="record_voice_over",
+                "Voice",
+                icon="add",
                 variant="primary",
                 on_click=lambda _, p=target: self._add_and_close_reader(p, "voice"),
             )
             primitives.button(
-                "+ Knowledge",
-                icon="menu_book",
-                variant="primary",
-                color="teal",
+                "Knowledge",
+                icon="add",
+                variant="positive",
                 on_click=lambda _, p=target: self._add_and_close_reader(p, "knowledge"),
             )
 

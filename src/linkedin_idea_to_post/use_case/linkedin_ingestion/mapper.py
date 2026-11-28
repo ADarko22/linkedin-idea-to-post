@@ -5,7 +5,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import ParamSpec, TypeVar
 
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus, count_words
 from linkedin_idea_to_post.domain.post_helpers import extract_hashtags
 from linkedin_idea_to_post.use_case.linkedin_ingestion.model import (
     FieldError,
@@ -156,6 +156,7 @@ def raw_post_to_post(raw_post: RawPost) -> Post:
         id=post_uuid,
         url=raw_post.share_link,
         body=body,
+        word_count=count_words(body),
         hashtags=hashtags,
         origin=PostOrigin.HUMAN,
         status=PostStatus.PUBLISHED,

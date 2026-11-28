@@ -76,6 +76,7 @@ def test_posts_state_build_updated_post_transitions_ai_draft_to_ai_edit() -> Non
     updated = state.build_updated_post("New body with #testing #python")
     assert updated is not None
     assert updated.body == "New body with #testing #python"
+    assert updated.word_count == 5
     assert updated.origin == PostOrigin.AI_EDIT
     assert updated.hashtags == {"testing", "python"}
 

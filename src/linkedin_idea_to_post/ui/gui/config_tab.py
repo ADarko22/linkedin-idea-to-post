@@ -48,13 +48,24 @@ def build_config_tab(ctx: AppContext, toml_path: Path | None = None) -> None:
                 primitives.text(str(state.resolved_path), tone="mono", break_all=True)
             with primitives.row(full_width=False, gap="xs", shrink=True):
                 reveal_btn = primitives.button(
-                    "Show Secrets", icon="visibility", variant="flat"
+                    "Show Secrets",
+                    icon="visibility",
+                    variant="flat",
+                    hover_label=True,
+                    tooltip="Toggle secrets visibility",
                 )
                 validate_btn = primitives.button(
-                    "Validate", icon="fact_check", variant="outline"
+                    "Validate",
+                    icon="fact_check",
+                    variant="outline",
+                    hover_label=True,
+                    tooltip="Validate TOML",
                 )
                 save_btn = primitives.button(
-                    "Save & Apply", icon="check_circle", variant="primary"
+                    "Save",
+                    icon="check",
+                    variant="primary",
+                    tooltip="Save & Apply",
                 )
 
         with layout.split_workspace(ratio="equal"):

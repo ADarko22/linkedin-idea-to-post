@@ -38,6 +38,7 @@ from linkedin_idea_to_post.domain.post import (
     PostEmbedding,
     PostOrigin,
     PostStatus,
+    count_words,
 )
 from linkedin_idea_to_post.domain.retrieval import PostRetriever
 from linkedin_idea_to_post.domain.storage import PostEmbeddingStorage, PostStorage
@@ -115,7 +116,10 @@ def post_factory(sample_post: Post, seq_id: Iterator[int]) -> Callable[..., Post
             "url": f"https://www.linkedin.com/feed/update/urn%3Ali%3Ashare%3A{n}",
             "body": f"This is test post {n}.\n#test #post",
         }
-        return sample_post.model_copy(update={**defaults, **overrides})
+        merged = {**defaults, **overrides}
+        if "word_count" not in overrides:
+            merged["word_count"] = count_words(str(merged["body"]))
+        return sample_post.model_copy(update=merged)
 
     return make
 

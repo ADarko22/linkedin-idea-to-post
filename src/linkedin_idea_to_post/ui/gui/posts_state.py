@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus, count_words
 from linkedin_idea_to_post.domain.post_helpers import extract_hashtags
 from linkedin_idea_to_post.domain.storage import PostGetQuery
 
@@ -77,6 +77,7 @@ class PostsState:
         return self.active_post.model_copy(
             update={
                 "body": updated_body,
+                "word_count": count_words(updated_body),
                 "hashtags": extract_hashtags(updated_body),
                 "origin": post_origin,
                 "updated_at": datetime.now(UTC),

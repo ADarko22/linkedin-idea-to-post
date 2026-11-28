@@ -21,9 +21,9 @@ def _build_ui(ctx: AppContext) -> None:
         APP_TITLE,
         APP_ICON,
         tabs=(
+            TabSpec("Draft", "auto_awesome", lambda: build_draft_tab(ctx)),
             TabSpec("Posts", "article", lambda: build_posts_tab(ctx)),
-            TabSpec("New Draft", "auto_awesome", lambda: build_draft_tab(ctx)),
-            TabSpec("Import CSV", "upload_file", lambda: build_import_tab(ctx)),
+            TabSpec("Import", "upload_file", lambda: build_import_tab(ctx)),
             TabSpec("Config", "settings", lambda: build_config_tab(ctx)),
         ),
     )

@@ -14,6 +14,17 @@ def test_post_survives_a_json_round_trip(sample_post: Post) -> None:
     assert Post.model_validate(data) == sample_post
 
 
+def test_post_computes_word_count_when_omitted_in_constructor_or_legacy_json(
+    sample_post: Post,
+) -> None:
+    assert sample_post.word_count == len(sample_post.body.split())
+
+    legacy_data = sample_post.model_dump(mode="json")
+    legacy_data.pop("word_count")
+    restored = Post.model_validate(legacy_data)
+    assert restored.word_count == len(sample_post.body.split())
+
+
 def test_utc_time_conversion_success() -> None:
     post = Post(
         id=UUID(int=2),

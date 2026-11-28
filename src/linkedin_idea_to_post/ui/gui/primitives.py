@@ -141,13 +141,14 @@ def button(
     size: str | None = "sm",
     dense: bool = True,
     unelevated: bool = True,
+    hover_label: bool = False,
     on_click: Callable[..., Any] | None = None,
     tooltip: str | None = None,
 ) -> ui.button:
     color_map: dict[ButtonVariant, str | None] = {
-        "primary": "primary",
+        "primary": None,
         "secondary": "secondary",
-        "positive": "positive",
+        "positive": None,
         "outline": None,
         "flat": None,
         "danger": "negative",
@@ -160,6 +161,8 @@ def button(
         props.append("flat")
     elif variant == "outline":
         props.append("outline")
+    elif variant in ("primary", "positive") and color is None:
+        props.append("flat")
     if unelevated and variant not in ("flat", "outline"):
         props.append("unelevated")
     if size:
@@ -167,6 +170,15 @@ def button(
 
     btn = ui.button(label, icon=icon, color=resolved_color, on_click=on_click)
     btn.props(" ".join(props))
+    classes: list[str] = []
+    if variant == "primary" and color is None:
+        classes.append("li2p-btn-soft")
+    elif variant == "positive" and color is None:
+        classes.append("li2p-btn-soft-positive")
+    if hover_label:
+        classes.append("li2p-hover-btn")
+    if classes:
+        btn.classes(" ".join(classes))
     if tooltip:
         btn.tooltip(tooltip)
     return btn

@@ -4,7 +4,12 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 from linkedin_idea_to_post.domain.drafting import Draft
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.post import (
+    Post,
+    PostOrigin,
+    PostStatus,
+    count_words,
+)
 
 _HASHTAG_REGEX = re.compile(r"(?<![^\s.,;!?)(])#([^\W\d_]\w*)(?=[\s.,;!?)(]|$)")
 
@@ -28,6 +33,7 @@ def post_from_draft(
         id=uuid.uuid4(),
         url=None,
         body=content,
+        word_count=count_words(content),
         hashtags=extract_hashtags(content),
         origin=origin,
         status=status,

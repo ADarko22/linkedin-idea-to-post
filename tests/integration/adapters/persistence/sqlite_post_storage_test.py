@@ -190,3 +190,36 @@ def test_save_and_get_all_posts_with_ai_origin(
         if p.origin == PostOrigin.AI_DRAFT or p.origin == PostOrigin.AI_EDIT
     }
     assert {p.id for p in all_posts} == expected_ids
+
+
+def test_word_count_is_persisted_and_backfilled_for_legacy_rows(
+    tmp_path: Path, sample_post: Post
+) -> None:
+    import json
+
+    db_path = tmp_path / "word_count.db"
+    conn = create_sqlite_connection(PersistenceSettings(db_path=db_path))
+    storage = SqlitePostStorage(conn)
+
+    storage.save(sample_post)
+    loaded = storage.get(sample_post.id)
+    assert loaded is not None
+    assert loaded.word_count == len(sample_post.body.split())
+
+    raw_doc = json.loads(
+        conn.execute(
+            "SELECT doc FROM posts WHERE id = ?", (str(sample_post.id),)
+        ).fetchone()["doc"]
+    )
+    assert raw_doc["word_count"] == loaded.word_count
+
+    # Simulate a legacy row stored without word_count
+    raw_doc.pop("word_count")
+    conn.execute(
+        "UPDATE posts SET doc = ? WHERE id = ?",
+        (json.dumps(raw_doc), str(sample_post.id)),
+    )
+    legacy_loaded = storage.get(sample_post.id)
+    assert legacy_loaded is not None
+    assert legacy_loaded.word_count == len(sample_post.body.split())
+    conn.close()

@@ -9,7 +9,11 @@ from linkedin_idea_to_post.ui.gui.components import (
     format_post_badge,
     status_badge_color,
 )
-from linkedin_idea_to_post.ui.gui.helpers import format_hashtags, post_short_preview
+from linkedin_idea_to_post.ui.gui.helpers import (
+    format_hashtags,
+    format_word_count,
+    post_short_preview,
+)
 
 
 def _make_post(
@@ -61,3 +65,13 @@ def test_format_hashtags_sorts_and_prefixes() -> None:
     post = _make_post(hashtags={"python", "#ai"})
     assert format_hashtags(post) == "#ai #python"
     assert format_hashtags(_make_post(hashtags=set())) == ""
+
+
+def test_format_word_count() -> None:
+    single = _make_post(body="One")
+    assert format_word_count(single) == "1w"
+    assert format_word_count(single, compact=False) == "1 word"
+
+    multi = _make_post(body="Hello LinkedIn world")
+    assert format_word_count(multi) == "3w"
+    assert format_word_count(multi, compact=False) == "3 words"
