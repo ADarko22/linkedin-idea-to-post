@@ -1,12 +1,11 @@
 import re
-import unicodedata
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import ParamSpec, TypeVar
 
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus, count_words
-from linkedin_idea_to_post.domain.post_helpers import extract_hashtags
+from linkedin_idea_to_post.domain.post_helpers import extract_hashtags, sanitize_body
 from linkedin_idea_to_post.use_case.linkedin_ingestion.model import (
     FieldError,
     MappingErrorCode,
@@ -43,40 +42,30 @@ def extract_post_uuid(share_link: str) -> uuid.UUID:
 
 
 ###############################################################################################################
-# Extract Sanitized body
+# Extract Formatted & Sanitized body
+def extract_formatted_body(share_commentary: str) -> str:
+    """
+    Cleans LinkedIn CSV quote escaping and line endings while preserving
+    Unicode formatting (bold/italic), emojis, URLs, and paragraph breaks.
+    """
+    if not share_commentary:
+        return ""
+
+    cleaned = share_commentary.replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = cleaned.replace('""', '"').strip()
+    cleaned = re.sub(r'^"+|"+$', "", cleaned).strip()
+
+    lines = [line.strip() for line in cleaned.splitlines()]
+    formatted = "\n".join(lines).strip()
+    return re.sub(r"\n{3,}", "\n\n", formatted)
+
+
 def extract_sanitized_body(share_commentary: str) -> str:
     """
     Normalizes unicode, strips multi-layered LinkedIn CSV quote artifacts,
     and cleans up redundant quotation marks and spacing.
     """
-    if not share_commentary:
-        return ""
-
-    # 1. Normalize Unicode look-alikes (NFKD)
-    normalized = unicodedata.normalize("NFKD", share_commentary)
-
-    # 2. Clean up CSV double-quote escaping ("" -> ")
-    cleaned = normalized.replace('""', '"')
-
-    # 3. Strip leading/trailing whitespaces
-    cleaned = cleaned.strip()
-
-    # 4. Remove quotes from start and end of lines
-    lines = cleaned.splitlines()
-    processed_lines = []
-    for line in lines:
-        line = line.strip()
-
-        # Strip leading quotes
-        line = re.sub(r'^["“”]+', "", line).strip()
-
-        # Strip trailing quotes
-        line = re.sub(r'["“”]+$', "", line).strip()
-
-        if line:
-            processed_lines.append(line)
-
-    return "\n".join(processed_lines)
+    return sanitize_body(share_commentary)
 
 
 ###############################################################################################################
@@ -134,7 +123,7 @@ def raw_post_to_post(raw_post: RawPost) -> Post:
     )
     post_datetime = collector.capture(function=extract_utc_datetime, date=raw_post.date)
     body = collector.capture(
-        function=extract_sanitized_body, share_commentary=raw_post.share_commentary
+        function=extract_formatted_body, share_commentary=raw_post.share_commentary
     )
 
     hashtags = (

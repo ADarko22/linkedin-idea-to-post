@@ -4,6 +4,7 @@ import pytest
 
 from linkedin_idea_to_post.use_case.linkedin_ingestion.mapper import (
     ErrorCollector,
+    extract_formatted_body,
     extract_post_uuid,
     extract_sanitized_body,
     extract_utc_datetime,
@@ -99,6 +100,24 @@ def test_extract_sanitized_body():
     # Corner Case 3: Empty or whitespace-only inputs
     assert extract_sanitized_body("") == ""
     assert extract_sanitized_body("   ") == ""
+
+
+def test_extract_formatted_body_preserves_unicode_emojis_and_paragraphs() -> None:
+    raw = '"""🚀 𝗛𝗲𝗹𝗹𝗼 ""LinkedIn""!\n\nCheck https://example.com\n\n\n#𝗽𝘆𝘁𝗵𝗼𝗻"""'
+    expected = '🚀 𝗛𝗲𝗹𝗹𝗼 "LinkedIn"!\n\nCheck https://example.com\n\n#𝗽𝘆𝘁𝗵𝗼𝗻'
+    assert extract_formatted_body(raw) == expected
+    assert extract_formatted_body("") == ""
+    assert extract_formatted_body("   \n  ") == ""
+
+
+def test_raw_post_to_post_preserves_formatted_body(raw_post_factory) -> None:
+    raw = raw_post_factory(
+        share_commentary="🚀 𝗛𝗲𝗹𝗹𝗼 world!\n\nSee https://example.com #𝗽𝘆𝘁𝗵𝗼𝗻"
+    )
+    post = raw_post_to_post(raw)
+    assert post.body == "🚀 𝗛𝗲𝗹𝗹𝗼 world!\n\nSee https://example.com #𝗽𝘆𝘁𝗵𝗼𝗻"
+    assert post.hashtags == {"python"}
+    assert post.word_count == 6
 
 
 ###############################################################################################################
