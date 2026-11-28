@@ -22,13 +22,15 @@ uv run li2p --help
 | `show-config` | Show the resolved config path and active application settings.                                   |
 | `draft`       | Generate a LinkedIn draft from an input idea using retrieved voice/knowledge context and CrewAI. |
 | `csv-import`  | Import historical posts from a LinkedIn export CSV (such as `Shares.csv`).                       |
-| `list-posts`  | List posts stored in the local SQLite database.                                                  |
+| `list-posts`  | List posts stored in the local SQLite database (supports `--hashtag`, `--sort`, `--limit`).      |
+| `insights`    | Show post counts grouped by hashtag (supports `--hashtag`, `--sort`, `--limit`, `--page`).       |
 
 ## Examples
 
 ```bash
 li2p show-config
 li2p csv-import path/to/Shares.csv
-li2p list-posts
+li2p list-posts --hashtag python --sort asc -n 5 -I
+li2p insights --sort desc --limit 20 --page 1
 li2p draft "Why boring architectures beat over-engineered microservices" --commit
 ```

@@ -12,11 +12,18 @@ from rich.panel import Panel
 from linkedin_idea_to_post.app_context import AppContext, build_app_context
 from linkedin_idea_to_post.config import ConfigurationError
 from linkedin_idea_to_post.domain.drafting import DraftGenerationError, DraftRequest
+from linkedin_idea_to_post.domain.insights import ClusterQuery
 from linkedin_idea_to_post.domain.post_helpers import post_from_draft
+from linkedin_idea_to_post.domain.query import (
+    ClusterSortField,
+    MultiValueFilter,
+    SortDirection,
+)
 from linkedin_idea_to_post.domain.storage import PostGetQuery
 from linkedin_idea_to_post.ui.cli.formatting import (
     render_config,
     render_dry_run_draft,
+    render_hashtag_clusters,
     render_import_errors,
     render_import_summary,
     render_post_panel,
@@ -148,15 +155,39 @@ def import_csv(csv_path: Path, commit: bool, verbose: bool) -> None:
 @cli.command("list-posts")
 @click.option("--limit", "-n", default=10, show_default=True, help="Max posts to show.")
 @click.option(
+    "--hashtag",
+    "-t",
+    multiple=True,
+    help="Filter posts by hashtag (repeatable, matches any).",
+)
+@click.option(
+    "--sort",
+    type=click.Choice(["desc", "asc"], case_sensitive=False),
+    default="desc",
+    show_default=True,
+    help="Sort posts by created_at descending or ascending.",
+)
+@click.option(
     "--interactive/--no-interactive",
     "-i/-I",
     default=True,
     help="Show posts interactively.",
 )
-def list_posts(limit: int, interactive: bool) -> None:
-    """List recent posts from persistence with optional interactive viewing."""
+def list_posts(
+    limit: int,
+    hashtag: tuple[str, ...],
+    sort: str,
+    interactive: bool,
+) -> None:
+    """List posts from persistence with optional hashtag filtering and interactive viewing."""
     with _app_context() as app:
-        posts = app.post_storage.get_all(PostGetQuery(limit=limit))
+        posts = app.post_storage.get_all(
+            PostGetQuery(
+                hashtags=MultiValueFilter(values=list(hashtag)),
+                sort_direction=SortDirection(sort.lower()),
+                limit=limit,
+            )
+        )
 
         if not posts:
             console.print("[yellow]No posts found in persistence.[/yellow]")
@@ -188,6 +219,54 @@ def list_posts(limit: int, interactive: bool) -> None:
                 break
             if char == "a":
                 show_all = True
+
+
+@cli.command("insights")
+@click.option(
+    "--hashtag",
+    "-t",
+    multiple=True,
+    help="Filter insights by hashtag (repeatable).",
+)
+@click.option(
+    "--sort",
+    type=click.Choice(["desc", "asc"], case_sensitive=False),
+    default="desc",
+    show_default=True,
+    help="Sort hashtags by post count descending or ascending.",
+)
+@click.option(
+    "--limit",
+    "-n",
+    default=20,
+    show_default=True,
+    help="Max hashtag groups per page.",
+)
+@click.option(
+    "--page",
+    "-p",
+    default=1,
+    show_default=True,
+    help="Page number.",
+)
+def insights(
+    hashtag: tuple[str, ...],
+    sort: str,
+    limit: int,
+    page: int,
+) -> None:
+    """Show post counts grouped by hashtag."""
+    with _app_context() as app:
+        clusters = app.post_storage.get_hashtag_clusters(
+            ClusterQuery(
+                hashtags=MultiValueFilter(values=list(hashtag)),
+                sort_by=ClusterSortField.COUNT,
+                sort_direction=SortDirection(sort.lower()),
+                limit=limit,
+                page=page,
+            )
+        )
+        render_hashtag_clusters(console, clusters)
 
 
 if __name__ == "__main__":

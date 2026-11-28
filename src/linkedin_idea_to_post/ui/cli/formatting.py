@@ -9,6 +9,7 @@ from rich.table import Table
 from rich.text import Text
 
 from linkedin_idea_to_post.config import AppConfig
+from linkedin_idea_to_post.domain.insights import TopicCluster
 from linkedin_idea_to_post.domain.post import Post
 
 _URL_PATTERN = re.compile(r"https?://[^\s<>\"')\]]+")
@@ -124,3 +125,22 @@ def render_import_errors(console: Console, result: Any) -> None:
             for field_err in map_err.errors
         ]
         console.print(_build_errors_table("Mapping Errors", "bold red", mapping_rows))
+
+
+def render_hashtag_clusters(console: Console, clusters: list[TopicCluster]) -> None:
+    if not clusters:
+        console.print("[yellow]No hashtags found matching the criteria.[/yellow]")
+        return
+
+    table = Table(
+        title="[bold cyan]Posts Insights (Hashtags)[/bold cyan]",
+        show_header=True,
+        header_style="bold magenta",
+    )
+    table.add_column("Hashtag", style="cyan")
+    table.add_column("Posts", style="green", justify="right")
+
+    for cluster in clusters:
+        table.add_row(cluster.label, str(cluster.count))
+
+    console.print(table)

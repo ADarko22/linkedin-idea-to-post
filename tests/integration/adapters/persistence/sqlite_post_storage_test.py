@@ -302,7 +302,7 @@ def test_post_hashtags_index_triggers_and_cluster_queries(tmp_path: Path):
     p1 = Post(
         id=uuid4(),
         url=None,
-        body="First post #ai #python",
+        body="First #ai #python",
         hashtags={"ai", "python"},
         origin=PostOrigin.HUMAN,
         status=PostStatus.PUBLISHED,
