@@ -13,6 +13,7 @@ from linkedin_idea_to_post.domain.drafting import (
     DraftRequest,
     DraftWriter,
 )
+from linkedin_idea_to_post.domain.post_helpers import markdown_to_unicode
 
 
 class CrewaiDraftWriter(DraftWriter):
@@ -32,7 +33,7 @@ class CrewaiDraftWriter(DraftWriter):
         except Exception as exc:
             raise DraftGenerationError(f"Draft generation failed: {exc}") from exc
 
-        content = (getattr(crew_output, "raw", "") or "").strip()
+        content = markdown_to_unicode((getattr(crew_output, "raw", "") or "").strip())
         if not content:
             raise DraftGenerationError(
                 "The model returned an empty draft. Please try again."

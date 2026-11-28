@@ -47,9 +47,14 @@ write_post:
     
     - Use LinkedIn-native plain-text formatting only: NEVER use Markdown syntax such as `**bold**`, `*italic*`, `# headings`, or `[label](url)` links.
     
-    - For emphasis, use Unicode Mathematical Sans-Serif Bold (e.g., 𝗔-𝗭, 𝗮-𝘇) or Italic (e.g., 𝘈-𝘡, 𝘢-𝘻) sparingly on hooks, section headers, or key takeaways.
+    - DO format the post for visual scannability using Unicode Mathematical Sans-Serif characters:
+      * Use Unicode Sans-Serif Bold (e.g., 𝗧𝗵𝗲 𝗸𝗲𝘆 𝘁𝗮𝗸𝗲𝗮𝘄𝗮𝘆:, 𝗪𝗵𝘆 𝘁𝗵𝗶𝘀 𝗺𝗮𝘁𝘁𝗲𝗿𝘀) on the opening hook or key section headers/callouts.
+      * Use Unicode Sans-Serif Italic (e.g., 𝘵𝘳𝘶𝘭𝘺, 𝘪𝘯 𝘱𝘳𝘢𝘤𝘵𝘪𝘤𝘦) sparingly for subtle emphasis.
+      * Use clean bullet markers (`•` or `→`) when listing multiple points, and keep paragraphs short (1–3 lines) with a single blank line between them.
+      * When in doubt resolve using the formatting from the Voice Examples.
     
-    - Use clean single blank lines between short paragraphs for scannability, include raw URLs directly if referencing links, and keep emoji usage minimal and intentional.
+    
+    - Include raw URLs directly if referencing links, and keep emoji usage minimal and intentional.
     
     - Place all relevant hashtags together on the very last line of the post.
     

@@ -141,6 +141,19 @@ _HEIGHT_MAP: dict[str, str] = {
 }
 
 
+def _find_textarea_js(editor_id: int) -> str:
+    return (
+        f"const comp = getElement({editor_id}); "
+        "const el = comp?.$refs?.qRef?.$refs?.input "
+        "|| comp?.$refs?.qRef?.$el?.querySelector('textarea') "
+        f"|| document.getElementById('c{editor_id}')?.querySelector('textarea');"
+    )
+
+
+def _utf16_offset(text: str, codepoint_index: int) -> int:
+    return len(text[:codepoint_index].encode("utf-16-le")) // 2
+
+
 def formatting_toolbar(
     editor: ui.textarea,
     *,
@@ -150,9 +163,14 @@ def formatting_toolbar(
 
     async def _apply_style(style: Literal["bold", "italic"]) -> None:
         selection = await ui.run_javascript(
-            f"(() => {{ const comp = getElement({editor.id}); "
-            "const el = comp?.$refs?.input || comp?.$el?.querySelector('textarea'); "
-            "return el ? [el.selectionStart ?? 0, el.selectionEnd ?? 0] : [0, 0]; })()"
+            "(() => { "
+            f"{_find_textarea_js(editor.id)} "
+            "if (!el) return [0, 0]; "
+            "const val = el.value ?? ''; "
+            "const s16 = el.selectionStart ?? 0; "
+            "const e16 = el.selectionEnd ?? 0; "
+            "return [Array.from(val.slice(0, s16)).length, "
+            "Array.from(val.slice(0, e16)).length]; })()"
         )
         if not isinstance(selection, list) or len(selection) != 2:
             return
@@ -165,10 +183,13 @@ def formatting_toolbar(
             ui.notify("Select text to format.", type="info")
             return
         editor.set_value(new_text)
+        s16 = _utf16_offset(new_text, new_start)
+        e16 = _utf16_offset(new_text, new_end)
         await ui.run_javascript(
-            f"(() => {{ const comp = getElement({editor.id}); "
-            "const el = comp?.$refs?.input || comp?.$el?.querySelector('textarea'); "
-            f"if (el) {{ el.focus(); el.setSelectionRange({new_start}, {new_end}); }} }})()"
+            "(() => { "
+            f"{_find_textarea_js(editor.id)} "
+            "if (el) { requestAnimationFrame(() => { "
+            f"el.focus(); el.setSelectionRange({s16}, {e16}); }}); }} }})()"
         )
 
     def _copy_editor() -> None:
@@ -254,7 +275,8 @@ class PostReaderModal:
                         primitives.icon_button("close", on_click=dialog.close)
 
             self._tags = primitives.text("", tone="tags")
-            with primitives.scroll_box(height=resolved_height):
+            self._body_scroll = primitives.scroll_box(height=resolved_height)
+            with self._body_scroll:
                 self._body = primitives.formatted_text("", tone="prose")
 
             self._edit_box: ui.column | None = None
@@ -263,28 +285,32 @@ class PostReaderModal:
                 edit_box = primitives.column()
                 edit_box.set_visibility(False)
                 with edit_box:
-                    editor = primitives.textarea(label="Edit post body", autogrow=True)
-                    formatting_toolbar(editor, include_copy=False)
-                    with primitives.row(justify="end"):
-                        cancel_btn = primitives.button(
-                            "Cancel",
-                            variant="flat",
-                            on_click=lambda: self.set_edit_mode(False),
-                        )
+                    editor = primitives.textarea(
+                        label="Edit post body",
+                        height=resolved_height,
+                    )
+                    with primitives.row(justify="between"):
+                        formatting_toolbar(editor, include_copy=False)
+                        with primitives.row(full_width=False, gap="sm", shrink=True):
+                            cancel_btn = primitives.button(
+                                "Cancel",
+                                variant="flat",
+                                on_click=lambda: self.set_edit_mode(False),
+                            )
 
-                        async def _handle_save() -> None:
-                            if on_save is not None:
-                                await run_with_disabled(
-                                    [save_btn, cancel_btn],
-                                    lambda: on_save(editor.value or ""),
-                                )
+                            async def _handle_save() -> None:
+                                if on_save is not None:
+                                    await run_with_disabled(
+                                        [save_btn, cancel_btn],
+                                        lambda: on_save(editor.value or ""),
+                                    )
 
-                        save_btn = primitives.button(
-                            "Save Changes",
-                            icon="save",
-                            variant="primary",
-                            on_click=_handle_save,
-                        )
+                            save_btn = primitives.button(
+                                "Save Changes",
+                                icon="save",
+                                variant="primary",
+                                on_click=_handle_save,
+                            )
                 self._edit_box = edit_box
                 self._editor = editor
 
@@ -293,7 +319,7 @@ class PostReaderModal:
     def set_edit_mode(self, editing: bool, post: Post | None = None) -> None:
         if self._edit_box is not None:
             self._edit_box.set_visibility(editing)
-        self._body.set_visibility(not editing)
+        self._body_scroll.set_visibility(not editing)
         if editing and post is not None and self._editor is not None:
             self._editor.set_value(post.body)
 

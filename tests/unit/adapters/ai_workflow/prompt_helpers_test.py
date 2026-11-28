@@ -118,3 +118,4 @@ def test_tasks_yaml_specifies_linkedin_native_unicode_formatting() -> None:
     content = tasks_path.read_text(encoding="utf-8")
     assert "Unicode" in content
     assert "NEVER use Markdown" in content
+    assert "𝗧𝗵𝗲 𝗸𝗲𝘆 𝘁𝗮𝗸𝗲𝗮𝘄𝗮𝘆:" in content

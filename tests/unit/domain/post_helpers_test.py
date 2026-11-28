@@ -4,6 +4,7 @@ from linkedin_idea_to_post.domain.drafting import Draft
 from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus, count_words
 from linkedin_idea_to_post.domain.post_helpers import (
     extract_hashtags,
+    markdown_to_unicode,
     post_from_draft,
     sanitize_body,
     to_unicode_bold,
@@ -94,9 +95,29 @@ def test_unicode_bold_italic_and_toggle() -> None:
     assert toggle_unicode_style("𝗛𝗲𝗹𝗹𝗼", "bold") == "Hello"
     assert toggle_unicode_style("Hello", "italic") == "𝘏𝘦𝘭𝘭𝘰"
     assert toggle_unicode_style("𝘏𝘦𝘭𝘭𝘰", "italic") == "Hello"
-    # Switching italic -> bold works cleanly
-    assert toggle_unicode_style("𝘏𝘦𝘭𝘭𝘰", "bold") == "𝗛𝗲𝗹𝗹𝗼"
+    # Combining bold and italic toggles both independently
+    assert toggle_unicode_style("𝗛𝗲𝗹𝗹𝗼", "italic") == "𝙃𝙚𝙡𝙡𝙤"
+    assert toggle_unicode_style("𝘏𝘦𝘭𝘭𝘰", "bold") == "𝙃𝙚𝙡𝙡𝙤"
+    assert toggle_unicode_style("𝙃𝙚𝙡𝙡𝙤", "bold") == "𝘏𝘦𝘭𝘭𝘰"
+    assert toggle_unicode_style("𝙃𝙚𝙡𝙡𝙤", "italic") == "𝗛𝗲𝗹𝗹𝗼"
+    assert sanitize_body("𝙃𝙚𝙡𝙡𝙤") == "Hello"
 
 
 def test_extract_hashtags_handles_unicode_styled_tags() -> None:
     assert extract_hashtags("Check #𝗽𝘆𝘁𝗵𝗼𝗻 and #𝘈𝘐!") == {"python", "ai"}
+
+
+def test_markdown_to_unicode_converts_stray_markdown_safely() -> None:
+    raw = (
+        "## Key Takeaway\n\n"
+        "Use **clean hooks**, *subtle emphasis*, and ***bold italic***.\n"
+        "Read [the docs](https://example.com/some_path) and keep snake_case_var intact.\n"
+        "#python #ai"
+    )
+    converted = markdown_to_unicode(raw)
+    assert converted == (
+        "𝗞𝗲𝘆 𝗧𝗮𝗸𝗲𝗮𝘄𝗮𝘆\n\n"
+        "Use 𝗰𝗹𝗲𝗮𝗻 𝗵𝗼𝗼𝗸𝘀, 𝘴𝘶𝘣𝘵𝘭𝘦 𝘦𝘮𝘱𝘩𝘢𝘴𝘪𝘴, and 𝙗𝙤𝙡𝙙 𝙞𝙩𝙖𝙡𝙞𝙘.\n"
+        "Read the docs (https://example.com/some_path) and keep snake_case_var intact.\n"
+        "#python #ai"
+    )

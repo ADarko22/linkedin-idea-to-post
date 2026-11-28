@@ -365,6 +365,12 @@ class LayoutClass:
     TEXT_PREVIEW_WRAP = "li2p-text-preview whitespace-normal overflow-visible"
     TOML_EDITOR = "w-full flex-1 min-h-0 li2p-toml-editor"
     FILL_TEXTAREA = "w-full flex-1 min-h-0 li2p-fill-textarea"
+    EDITOR_HEIGHTS: dict[str, str] = {
+        "sm": "w-full h-64 min-h-40 li2p-fill-textarea",
+        "md": "w-full h-72 min-h-48 li2p-fill-textarea",
+        "lg": "w-full h-80 min-h-56 li2p-fill-textarea",
+        "xl": "w-full h-[64vh] min-h-72 li2p-fill-textarea",
+    }
     CHECKBOX_COMPACT = "shrink-0 mt-0.5"
     EXPANSION_GROW = "col min-w-[200px]"
 

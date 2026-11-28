@@ -269,6 +269,7 @@ def textarea(
     autogrow: bool = False,
     toml: bool = False,
     fill: bool = False,
+    height: str | None = None,
 ) -> ui.textarea:
     props = ["outlined", "dense"]
     if rows is not None:
@@ -277,6 +278,8 @@ def textarea(
         props.append("autogrow")
     if toml:
         cls = LayoutClass.TOML_EDITOR
+    elif height is not None:
+        cls = LayoutClass.EDITOR_HEIGHTS.get(height, LayoutClass.EDITOR_HEIGHTS["md"])
     elif fill:
         cls = LayoutClass.FILL_TEXTAREA
     else:
