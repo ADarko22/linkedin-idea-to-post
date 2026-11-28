@@ -23,8 +23,8 @@ _CARD_CLASS_MAP: dict[CardSize, str] = {
     "interactive": LayoutClass.CARD_INTERACTIVE,
 }
 _ACCENT_CLASS_MAP: dict[CardAccent, str] = {
-    "manual": "li2p-accent-manual",
-    "suggested": "li2p-accent-suggested",
+    "manual": LayoutClass.ACCENT_MANUAL,
+    "suggested": LayoutClass.ACCENT_SUGGESTED,
 }
 
 
@@ -181,3 +181,10 @@ def status_banner() -> tuple[ui.row, ui.label]:
             on_click=lambda: banner.set_visibility(False),
         )
     return banner, label
+
+
+@contextmanager
+def filter_menu() -> Generator[ui.menu, None, None]:
+    menu = ui.menu().props("anchor='bottom right' self='top right'")
+    with menu, ui.column().classes(LayoutClass.FILTER_MENU_CARD):
+        yield menu

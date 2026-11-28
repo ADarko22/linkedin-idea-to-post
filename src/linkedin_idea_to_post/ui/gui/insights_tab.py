@@ -11,7 +11,6 @@ from linkedin_idea_to_post.domain.insights import (
     ClusterQuery,
     TopicCluster,
 )
-from linkedin_idea_to_post.domain.post import Post, PostStatus
 from linkedin_idea_to_post.domain.query import MatchMode, SortDirection
 from linkedin_idea_to_post.ui.gui import components, layout, primitives
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
@@ -56,322 +55,221 @@ def _render_clusters(
                 )
 
 
-def _render_posts(
-    container: ui.column,
-    posts: list[Post],
-    on_select: Callable[[Post], Any],
-) -> None:
-    container.clear()
-    with container:
-        if not posts:
-            primitives.text("No posts match the current filters.", tone="empty")
-            return
-        for post in posts:
-            components.post_summary_card(post, on_select)
-
-
 def build_insights_tab(ctx: AppContext) -> None:
-    state = InsightsState(posts_limit=ctx.config.storage.post_get_all_page_size)
+    state = InsightsState()
+    syncing_controls = False
 
-    async def on_save_edit(raw_body: str) -> None:
-        try:
-            updated_post = state.build_updated_post(raw_body)
-        except ValueError as exc:
-            ui.notify(str(exc), type="warning")
-            return
-        if updated_post is None:
-            return
-        await run_blocking(lambda: ctx.post_store_manager.save_post(updated_post))
-        ui.notify("Post updated.", type="positive")
-        reader_modal.close()
-        await refresh_all()
+    async def refresh_after_mutation() -> None:
+        await load_clusters()
+        if state.active_cluster is not None:
+            await load_cluster_modal_posts(state.active_cluster)
 
-    reader_modal = components.PostReaderModal(editable=True, on_save=on_save_edit)
+    post_modal = components.ManagedPostModal(ctx, on_mutated=refresh_after_mutation)
 
-    async def on_confirm_delete() -> None:
-        target = state.active_post
-        if target is None:
-            confirm_dialog.close()
-            return
-        await run_blocking(lambda: ctx.post_store_manager.delete_post(target.id))
-        state.active_post = None
-        confirm_dialog.close()
-        reader_modal.close()
-        ui.notify("Post deleted.", type="positive")
-        await refresh_all()
-
-    with layout.modal_dialog(size="md", blur="blur(3px)") as (confirm_dialog, _):
-        primitives.heading("Delete post?", level=1)
-        primitives.text(
-            "This permanently removes the post and its embedding from your local archive.",
-            tone="muted",
-        )
-        with primitives.row(justify="end", gap="sm"):
-            cancel_del_btn = primitives.button(
-                "Cancel", variant="flat", on_click=confirm_dialog.close
-            )
-            confirm_del_btn = primitives.button(
-                "Delete",
-                icon="delete",
-                variant="outline",
-                color="negative",
-                on_click=lambda: components.run_with_disabled(
-                    [cancel_del_btn, confirm_del_btn], on_confirm_delete
-                ),
-            )
-
-    def _copy_body(body: str) -> None:
-        ui.clipboard.write(body)
-        ui.notify("Copied to clipboard.", type="positive")
-
-    def open_post_dialog(post: Post) -> None:
-        state.active_post = post
-
-        def render_footer(target: Post) -> None:
-            primitives.button(
-                "Delete",
-                icon="delete",
-                variant="outline",
-                color="negative",
-                on_click=confirm_dialog.open,
-            )
-            if target.status != PostStatus.PUBLISHED:
-                primitives.button(
-                    "Edit",
-                    icon="edit",
-                    variant="outline",
-                    on_click=lambda: reader_modal.set_edit_mode(True, target),
-                )
-            primitives.button(
-                "Copy",
-                icon="content_copy",
-                variant="primary",
-                on_click=lambda: _copy_body(target.body),
-            )
-
-        reader_modal.open(post, render_footer=render_footer)
-
-    with layout.modal_dialog(size="lg") as (cluster_modal, _):
-        with primitives.row(justify="between", align="center"):
-            cluster_modal_title = primitives.heading("Topic Cluster", level=1)
-            with primitives.row(full_width=False, gap="xs", shrink=True):
-                cluster_filter_btn = primitives.icon_button(
-                    "filter_alt",
-                    tooltip="Toggle hashtag in filter",
-                    on_click=lambda: toggle_active_cluster_filter(),
-                )
-                primitives.icon_button(
-                    "close",
-                    tooltip="Close",
-                    on_click=cluster_modal.close,
-                )
-        cluster_modal_meta = primitives.text("", tone="muted")
+    with layout.modal_dialog(size="lg") as (cluster_dialog, _):
+        cluster_modal_header = primitives.heading("", level=1)
         with primitives.scroll_box(height="md"):
-            cluster_posts_box = primitives.column(gap="xs")
+            cluster_posts_box = primitives.column()
+        with primitives.row(justify="between", shrink=True):
+            cluster_modal_page_label, cluster_modal_prev_btn, cluster_modal_next_btn = (
+                components.pagination_bar(
+                    "Page 1",
+                    lambda: on_cluster_posts_prev(),
+                    lambda: on_cluster_posts_next(),
+                )
+            )
+            primitives.button(
+                "Close", variant="flat", on_click=lambda: close_cluster_modal()
+            )
 
-    async def toggle_active_cluster_filter() -> None:
-        cluster = state.active_cluster
-        if cluster is None:
+    def close_cluster_modal() -> None:
+        state.active_cluster = None
+        cluster_dialog.close()
+
+    async def load_cluster_modal_posts(cluster: TopicCluster) -> None:
+        posts = await run_blocking(
+            lambda: ctx.post_storage.get_all(
+                state.build_cluster_posts_query(cluster.key)
+            )
+        )
+        if state.active_cluster != cluster:
             return
-        updated = state.toggle_hashtag(cluster.key)
-        hashtag_select.set_value(updated)
-        cluster_modal.close()
-        await refresh_all()
+        cluster_modal_header.set_text(f"{cluster.label} · {cluster.count} post(s)")
+        cluster_modal_page_label.set_text(f"Page {state.cluster_posts_page}")
+        cluster_modal_prev_btn.set_enabled(state.can_go_prev_cluster_posts())
+        cluster_modal_next_btn.set_enabled(state.can_go_next_cluster_posts(len(posts)))
+        components.render_post_list(
+            cluster_posts_box,
+            posts,
+            post_modal.open,
+            empty_message="No posts found in this cluster.",
+        )
 
     async def open_cluster_modal(cluster: TopicCluster) -> None:
         state.active_cluster = cluster
-        cluster_modal_title.set_text(cluster.label)
-        cluster_modal_meta.set_text(f"{cluster.count} post(s)")
-        is_selected = cluster.key in state.selected_hashtags
-        primitives.set_button_icon(
-            cluster_filter_btn,
-            "filter_alt_off" if is_selected else "filter_alt",
-        )
-        cluster_posts_box.clear()
-        with cluster_posts_box:
-            primitives.text("Loading...", tone="empty")
-        cluster_modal.open()
-        query = state.build_cluster_posts_query(cluster.key)
-        posts = await run_blocking(lambda: ctx.post_storage.get_all(query))
-        _render_posts(cluster_posts_box, posts, open_post_dialog)
+        state.reset_cluster_posts_page()
+        cluster_dialog.open()
+        await load_cluster_modal_posts(cluster)
 
-    with layout.page_container():
-        with layout.panel_card(size="sm"):
-            with primitives.row(justify="between", align="center", wrap=True, gap="sm"):
-                mode_select = primitives.select_input(
-                    _MODE_OPTIONS,
-                    value=state.mode.value,
-                    width="sm",
-                    compact=True,
-                    tooltip="Cluster mode",
-                )
-                hashtag_select = primitives.select_input(
-                    {},
-                    value=[],
-                    multiple=True,
-                    use_chips=True,
-                    clearable=True,
-                    width="grow",
-                    compact=True,
-                    tooltip="Filter by hashtags",
-                )
-                with primitives.row(full_width=False, gap="xs", shrink=True):
-                    match_mode_btn = primitives.icon_button(
-                        "join_full",
-                        tooltip="Match: OR (any selected hashtag)",
-                        on_click=lambda: on_toggle_match_mode(),
-                    )
-                    sort_dir_btn = primitives.icon_button(
-                        "arrow_downward",
-                        tooltip="Sort clusters: Most posts first",
-                        on_click=lambda: on_toggle_cluster_sort(),
-                    )
-                    primitives.icon_button(
-                        "refresh",
-                        tooltip="Refresh insights",
-                        on_click=lambda: refresh_all(),
-                    )
+    async def on_cluster_posts_prev() -> None:
+        if state.active_cluster is not None and state.prev_cluster_posts_page():
+            await load_cluster_modal_posts(state.active_cluster)
 
-        with layout.split_workspace(ratio="equal"):
-            with layout.panel_card(size="fill"):
-                with primitives.row(justify="between", align="center", shrink=True):
-                    primitives.heading("Clusters", level=2)
-                    cluster_count_label = primitives.text("", tone="mono")
-                ui.separator()
-                cluster_list_box = primitives.column(scroll=True)
-                ui.separator()
-                with primitives.row(justify="end", shrink=True):
-                    (
-                        cluster_page_label,
-                        cluster_prev_btn,
-                        cluster_next_btn,
-                    ) = components.pagination_bar(
-                        f"Page {state.cluster_page}",
-                        on_prev=lambda: on_cluster_prev(),
-                        on_next=lambda: on_cluster_next(),
-                    )
+    async def on_cluster_posts_next() -> None:
+        if state.active_cluster is not None:
+            state.next_cluster_posts_page()
+            await load_cluster_modal_posts(state.active_cluster)
 
-            with layout.panel_card(size="fill"):
-                with primitives.row(justify="between", align="center", shrink=True):
-                    primitives.heading("Posts", level=2)
-                    posts_count_label = primitives.text("", tone="mono")
-                ui.separator()
-                posts_list_box = primitives.column(scroll=True)
-                ui.separator()
-                with primitives.row(justify="end", shrink=True):
-                    (
-                        posts_page_label,
-                        posts_prev_btn,
-                        posts_next_btn,
-                    ) = components.pagination_bar(
-                        f"Page {state.posts_page}",
-                        on_prev=lambda: on_posts_prev(),
-                        on_next=lambda: on_posts_next(),
-                    )
-
-    async def refresh_hashtag_options() -> None:
-        top_clusters = await run_blocking(
+    async def load_available_hashtags() -> None:
+        nonlocal syncing_controls
+        all_clusters = await run_blocking(
             lambda: ctx.post_storage.get_hashtag_clusters(
                 ClusterQuery(limit=200, page=1)
             )
         )
-        options = {
-            cluster.key: f"{cluster.label} ({cluster.count})"
-            for cluster in top_clusters
-        }
-        hashtag_select.set_options(options, value=list(state.selected_hashtags))
+        options = [cluster.key for cluster in all_clusters]
+        pruned = state.prune_selected_hashtags(options)
+        syncing_controls = True
+        try:
+            hashtag_select.set_options(options)
+            if list(hashtag_select.value or []) != pruned:
+                hashtag_select.set_value(pruned)
+        finally:
+            syncing_controls = False
 
     async def load_clusters() -> None:
-        query = state.build_cluster_query()
+        await load_available_hashtags()
         clusters = await run_blocking(
-            lambda: ctx.post_storage.get_hashtag_clusters(query)
+            lambda: ctx.post_storage.get_hashtag_clusters(state.build_cluster_query())
         )
+        cluster_count_label.set_text(f"{len(clusters)} cluster(s)")
+        cluster_page_label.set_text(f"Page {state.cluster_page}")
+        cluster_prev_btn.set_enabled(state.can_go_prev_clusters())
+        cluster_next_btn.set_enabled(state.can_go_next_clusters(len(clusters)))
         _render_clusters(
-            cluster_list_box,
+            cluster_container,
             clusters,
             state.selected_hashtags,
             open_cluster_modal,
         )
-        cluster_count_label.set_text(f"{len(clusters)} shown")
-        cluster_page_label.set_text(f"Page {state.cluster_page}")
-        cluster_prev_btn.set_enabled(state.can_go_prev_clusters())
-        cluster_next_btn.set_enabled(state.can_go_next_clusters(len(clusters)))
 
-    async def load_posts() -> None:
-        query = state.build_posts_query()
-        posts = await run_blocking(lambda: ctx.post_storage.get_all(query))
-        _render_posts(posts_list_box, posts, open_post_dialog)
-        posts_count_label.set_text(f"{len(posts)} shown")
-        posts_page_label.set_text(f"Page {state.posts_page}")
-        posts_prev_btn.set_enabled(state.can_go_prev_posts())
-        posts_next_btn.set_enabled(state.can_go_next_posts(len(posts)))
-
-    async def refresh_all() -> None:
-        await refresh_hashtag_options()
+    async def on_filters_changed() -> None:
+        state.reset_cluster_page()
         await load_clusters()
-        await load_posts()
 
-    async def on_mode_change(event: Any) -> None:
-        raw = event.value
-        if raw != ClusterMode.HASHTAG.value:
-            ui.notify(
-                "Semantic, Full-Text, and Hybrid clustering are coming soon.",
-                type="info",
-            )
-            mode_select.set_value(ClusterMode.HASHTAG.value)
+    async def on_mode_change(e: Any) -> None:
+        nonlocal syncing_controls
+        if syncing_controls:
             return
-        state.set_mode(ClusterMode.HASHTAG)
+        selected_mode = ClusterMode(e.value)
+        if selected_mode != ClusterMode.HASHTAG:
+            ui.notify("This clustering mode is coming soon.", type="info")
+            syncing_controls = True
+            try:
+                mode_select.set_value(ClusterMode.HASHTAG.value)
+            finally:
+                syncing_controls = False
+            return
+        state.set_mode(selected_mode)
         await load_clusters()
 
-    async def on_hashtag_filter_change(event: Any) -> None:
-        values = list(event.value or [])
-        state.set_selected_hashtags(values)
+    async def on_hashtag_filter_change(e: Any) -> None:
+        if syncing_controls:
+            return
+        state.set_selected_hashtags(list(e.value or []))
         await load_clusters()
-        await load_posts()
 
     async def on_toggle_match_mode() -> None:
-        new_mode = state.toggle_match_mode()
-        is_and = new_mode == MatchMode.AND
+        mode = state.toggle_match_mode()
         primitives.set_button_icon(
-            match_mode_btn, "join_inner" if is_and else "join_full"
+            match_mode_btn,
+            "join_inner" if mode == MatchMode.AND else "join_full",
         )
         match_mode_btn.tooltip(
-            "Match: AND (all selected hashtags)"
-            if is_and
-            else "Match: OR (any selected hashtag)"
+            "Match mode: AND (all selected tags)"
+            if mode == MatchMode.AND
+            else "Match mode: OR (any selected tag)"
         )
         await load_clusters()
-        await load_posts()
 
     async def on_toggle_cluster_sort() -> None:
-        new_dir = state.toggle_cluster_sort_direction()
-        is_asc = new_dir == SortDirection.ASC
+        direction = state.toggle_cluster_sort_direction()
         primitives.set_button_icon(
-            sort_dir_btn, "arrow_upward" if is_asc else "arrow_downward"
+            cluster_sort_btn,
+            "arrow_upward" if direction == SortDirection.ASC else "arrow_downward",
         )
-        sort_dir_btn.tooltip(
-            "Sort clusters: Least posts first"
-            if is_asc
-            else "Sort clusters: Most posts first"
+        cluster_sort_btn.tooltip(
+            "Cluster order: ascending count"
+            if direction == SortDirection.ASC
+            else "Cluster order: descending count"
         )
         await load_clusters()
 
-    async def on_cluster_prev() -> None:
+    async def on_clusters_prev() -> None:
         if state.prev_cluster_page():
             await load_clusters()
 
-    async def on_cluster_next() -> None:
+    async def on_clusters_next() -> None:
         state.next_cluster_page()
         await load_clusters()
 
-    async def on_posts_prev() -> None:
-        if state.prev_posts_page():
-            await load_posts()
+    with layout.page_container(), layout.panel_card(size="fill"):
+        with primitives.row(wrap=True, gap="sm", shrink=True, align="center"):
+            mode_select = primitives.select_input(
+                _MODE_OPTIONS,
+                value=ClusterMode.HASHTAG.value,
+                width="sm",
+                compact=True,
+                tooltip="Clustering mode",
+            )
+            hashtag_select = primitives.select_input(
+                [],
+                label="Hashtags",
+                value=[],
+                multiple=True,
+                use_chips=True,
+                clearable=True,
+                width="grow",
+                compact=True,
+                tooltip="Filter by hashtags",
+            )
+            match_mode_btn = primitives.icon_button(
+                "join_full",
+                tooltip="Match mode: OR (any selected tag)",
+                on_click=on_toggle_match_mode,
+                shrink=True,
+            )
+            components.PostFilterMenuButton(
+                values=state.filters,
+                on_change=on_filters_changed,
+            )
+            cluster_sort_btn = primitives.icon_button(
+                "arrow_downward",
+                tooltip="Cluster order: descending count",
+                on_click=on_toggle_cluster_sort,
+                shrink=True,
+            )
+            primitives.icon_button(
+                "refresh",
+                tooltip="Refresh clusters",
+                on_click=load_clusters,
+                shrink=True,
+            )
 
-    async def on_posts_next() -> None:
-        state.next_posts_page()
-        await load_posts()
+        ui.separator()
+        cluster_container = primitives.column(scroll=True)
+        ui.separator()
+
+        with primitives.row(justify="between", shrink=True):
+            cluster_count_label = primitives.text("0 cluster(s)", tone="muted")
+            cluster_page_label, cluster_prev_btn, cluster_next_btn = (
+                components.pagination_bar(
+                    f"Page {state.cluster_page}",
+                    on_clusters_prev,
+                    on_clusters_next,
+                )
+            )
 
     mode_select.on_value_change(on_mode_change)
     hashtag_select.on_value_change(on_hashtag_filter_change)
-    ui.timer(_INITIAL_LOAD_DELAY_SEC, refresh_all, once=True)
+    ui.timer(_INITIAL_LOAD_DELAY_SEC, load_clusters, once=True)

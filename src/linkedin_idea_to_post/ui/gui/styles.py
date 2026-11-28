@@ -15,6 +15,7 @@ GLOBAL_CSS = """
   --li2p-surface: rgba(255, 255, 255, 0.92);
   --li2p-surface-subtle: rgba(107, 127, 166, 0.045);
   --li2p-border: rgba(39, 39, 42, 0.09);
+  --li2p-border-strong: rgba(39, 39, 42, 0.18);
   --li2p-border-hover: rgba(107, 127, 166, 0.28);
   --li2p-text: #27272A;
   --li2p-text-secondary: #52525B;
@@ -33,6 +34,7 @@ body.body--dark {
   --li2p-surface: rgba(23, 26, 32, 0.92);
   --li2p-surface-subtle: rgba(255, 255, 255, 0.03);
   --li2p-border: rgba(255, 255, 255, 0.08);
+  --li2p-border-strong: rgba(255, 255, 255, 0.18);
   --li2p-border-hover: rgba(124, 147, 184, 0.28);
   --li2p-text: #E4E4E7;
   --li2p-text-secondary: #B4B4BC;
@@ -327,7 +329,7 @@ body.body--dark .li2p-btn-soft-positive {
 }
 .li2p-cluster-circle-active {
   border: 2px solid var(--q-primary);
-  background: rgba(123, 140, 222, 0.16);
+  background: rgba(107, 127, 166, 0.16);
 }
 .li2p-cluster-sm {
   width: 50px;
@@ -453,7 +455,9 @@ class LayoutClass:
         "col": "min-w-36 col",
         "grow": "flex-1 min-w-0",
     }
-    CLUSTER_GRID = "w-full flex flex-wrap items-start justify-center gap-3 py-1"
+    CLUSTER_GRID = (
+        "w-full flex flex-wrap items-center justify-center content-center gap-5 py-4"
+    )
     CLUSTER_CARD = "li2p-cluster-card"
     CLUSTER_CIRCLE = "li2p-cluster-circle"
     CLUSTER_CIRCLE_ACTIVE = "li2p-cluster-circle li2p-cluster-circle-active"
@@ -463,6 +467,9 @@ class LayoutClass:
         "lg": "li2p-cluster-lg",
     }
     CLUSTER_LABEL = "li2p-cluster-label"
+    ACCENT_MANUAL = "li2p-accent-manual"
+    ACCENT_SUGGESTED = "li2p-accent-suggested"
+    FILTER_MENU_CARD = "li2p-surface w-72 p-3 gap-2.5"
     NUMBER_WIDTHS: dict[str, str] = {
         "xs": "w-24 shrink-0",
         "sm": "w-28 shrink-0",

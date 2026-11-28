@@ -141,17 +141,10 @@ def test_build_full_text_search_sql_with_invalid_limit():
 def test_build_embedding_search_sql(
     query: VectorPostSearchQuery, expected_params: list
 ) -> None:
-    query = VectorPostSearchQuery(
-        search_text_embedding=TextEmbedding(
-            vector=[1.0, -1.0], embedding_model="model", dimensions=2
-        ),
-        origins=[PostOrigin.HUMAN],
-        statuses=[PostStatus.PUBLISHED],
-        limit=5,
-    )
-    expected_sql = "SELECT posts.doc, post_embeddings.vector\n        FROM posts\n        JOIN post_embeddings ON posts.id = post_embeddings.post_id\n        WHERE post_embeddings.model_name = ? AND post_embeddings.dimensions = ? AND json_extract(posts.doc, '$.status') IN (?) AND json_extract(posts.doc, '$.origin') IN (?)"
-    expected_params = ["model", 2, "PUBLISHED", "HUMAN"]
-    assert build_embedding_search_sql(query) == (expected_sql, expected_params)
+    sql, params = build_embedding_search_sql(query)
+    assert "FROM posts" in sql
+    assert "JOIN post_embeddings ON posts.id = post_embeddings.post_id" in sql
+    assert params == expected_params
 
 
 def test_build_embedding_search_sql_without_origins_and_statuses() -> None:
@@ -244,3 +237,42 @@ def test_build_hashtag_clusters_sql_and_validation():
 
     with pytest.raises(ValueError):
         build_hashtag_clusters_sql(ClusterQuery(limit=0))
+
+    with pytest.raises(ValueError):
+        build_hashtag_clusters_sql(ClusterQuery(page=0))
+
+
+def test_build_hashtag_clusters_sql_with_post_filters_and_label_sort() -> None:
+    from datetime import UTC, datetime
+
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    end = datetime(2026, 1, 31, 23, 59, 59, tzinfo=UTC)
+    sql, params = build_hashtag_clusters_sql(
+        ClusterQuery(
+            origins=[PostOrigin.HUMAN],
+            statuses=[PostStatus.PUBLISHED],
+            hashtags=MultiValueFilter(values=["ai", "ml"], match_mode=MatchMode.AND),
+            created_from=start,
+            created_to=end,
+            sort_by=ClusterSortField.LABEL,
+            sort_direction=SortDirection.ASC,
+            limit=20,
+            page=1,
+        )
+    )
+    assert "JOIN posts p ON p.id = ph.post_id" in sql
+    assert "datetime(json_extract(p.doc, '$.created_at')) >= datetime(?)" in sql
+    assert "datetime(json_extract(p.doc, '$.created_at')) <= datetime(?)" in sql
+    assert "HAVING COUNT(DISTINCT ph.hashtag) = ?" in sql
+    assert "ORDER BY ph.hashtag ASC" in sql
+    assert params == [
+        "PUBLISHED",
+        "HUMAN",
+        start.isoformat(),
+        end.isoformat(),
+        "ai",
+        "ml",
+        2,
+        20,
+        0,
+    ]

@@ -222,6 +222,10 @@ def set_button_icon(btn: ui.button, icon: str) -> None:
     btn.props(f"icon={icon}")
 
 
+def set_button_color(btn: ui.button, color: str) -> None:
+    btn.props(f"color={color}")
+
+
 def badge(
     value: str = "",
     *,
@@ -245,7 +249,7 @@ def set_badge_color(badge_widget: ui.badge, color: str) -> None:
 
 
 def text_input(
-    label: str,
+    label: str = "",
     *,
     placeholder: str = "",
     clearable: bool = True,
@@ -257,6 +261,20 @@ def text_input(
         ui.input(label=label, placeholder=placeholder)
         .props(f"{Props.OUTLINED_DENSE}{clear_prop}")
         .classes(cls)
+    )
+
+
+def date_input(
+    label: str = "",
+    *,
+    value: str = "",
+    clearable: bool = True,
+) -> ui.input:
+    clear_prop = " clearable" if clearable else ""
+    return (
+        ui.input(label=label or None, value=value)
+        .props(f"{Props.OUTLINED_DENSE} type=date{clear_prop}")
+        .classes("w-full")
     )
 
 

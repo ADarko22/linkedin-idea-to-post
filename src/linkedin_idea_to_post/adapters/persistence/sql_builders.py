@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 from typing import Any
 
 from linkedin_idea_to_post.domain.insights import ClusterMode, ClusterQuery
@@ -21,18 +22,6 @@ _STOP_WORDS = frozenset(
     "a an and are as at be but by for from has have i if in is it me my no not "
     "of on or so that the this to was we with yet".split()
 )
-
-# SQL Statements for Storage
-UPSERT_POST_SQL = """
-    INSERT INTO posts (id, doc)
-    VALUES (?, ?)
-    ON CONFLICT (id) DO UPDATE SET
-        id = excluded.id,
-        doc = excluded.doc
-"""
-
-DELETE_POST_SQL = "DELETE FROM posts WHERE id = ?"
-GET_POST_SQL = "SELECT doc FROM posts WHERE id = ?"
 
 
 _POST_SORT_SQL: dict[PostSortField, str] = {
@@ -57,6 +46,8 @@ def _append_status_origin_clauses(
     *,
     statuses: list[PostStatus],
     origins: list[PostOrigin],
+    created_from: datetime | None = None,
+    created_to: datetime | None = None,
     doc_expr: str = "posts.doc",
 ) -> None:
     if statuses:
@@ -68,6 +59,18 @@ def _append_status_origin_clauses(
         placeholders = ",".join("?" for _ in origins)
         clauses.append(f"json_extract({doc_expr}, '$.origin') IN ({placeholders})")
         params.extend([o.value for o in origins])
+
+    if created_from is not None:
+        clauses.append(
+            f"datetime(json_extract({doc_expr}, '$.created_at')) >= datetime(?)"
+        )
+        params.append(created_from.isoformat())
+
+    if created_to is not None:
+        clauses.append(
+            f"datetime(json_extract({doc_expr}, '$.created_at')) <= datetime(?)"
+        )
+        params.append(created_to.isoformat())
 
 
 def _append_hashtag_clauses(
@@ -180,6 +183,8 @@ def build_get_all_posts_sql(query: PostGetQuery) -> tuple[str, list[Any]]:
         params,
         statuses=query.statuses,
         origins=query.origins,
+        created_from=query.created_from,
+        created_to=query.created_to,
         doc_expr="doc",
     )
     _append_hashtag_clauses(clauses, params, hashtags=query.hashtags, id_expr="id")
@@ -209,6 +214,23 @@ def build_hashtag_clusters_sql(query: ClusterQuery) -> tuple[str, list[Any]]:
     clauses: list[str] = []
     params: list[Any] = []
 
+    needs_posts_join = bool(
+        query.statuses
+        or query.origins
+        or query.created_from is not None
+        or query.created_to is not None
+    )
+    join_clause = "JOIN posts p ON p.id = ph.post_id" if needs_posts_join else ""
+    if needs_posts_join:
+        _append_status_origin_clauses(
+            clauses,
+            params,
+            statuses=query.statuses,
+            origins=query.origins,
+            created_from=query.created_from,
+            created_to=query.created_to,
+            doc_expr="p.doc",
+        )
     _append_hashtag_clauses(
         clauses, params, hashtags=query.hashtags, id_expr="ph.post_id"
     )
@@ -222,6 +244,7 @@ def build_hashtag_clusters_sql(query: ClusterQuery) -> tuple[str, list[Any]]:
     sql = f"""
         SELECT ph.hashtag, COUNT(DISTINCT ph.post_id) AS post_count
         FROM post_hashtags ph
+        {join_clause}
         {where_clause}
         GROUP BY ph.hashtag
         ORDER BY {sort_expr} {direction}{tie_break}

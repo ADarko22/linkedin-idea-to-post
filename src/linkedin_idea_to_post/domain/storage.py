@@ -1,7 +1,8 @@
+from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 from linkedin_idea_to_post.domain.insights import ClusterQuery, TopicCluster
 from linkedin_idea_to_post.domain.post import (
@@ -23,10 +24,17 @@ class PostGetQuery(BaseModel):
     origins: list[PostOrigin] = Field(default_factory=list)
     statuses: list[PostStatus] = Field(default_factory=list)
     hashtags: MultiValueFilter[str] = Field(default_factory=MultiValueFilter)
+    created_from: AwareDatetime | None = None
+    created_to: AwareDatetime | None = None
     sort_by: PostSortField = PostSortField.CREATED_AT
     sort_direction: SortDirection = SortDirection.DESC
     limit: int = DEFAULT_PAGE_SIZE
     page: int = 1
+
+    @field_validator("created_from", "created_to", mode="after")
+    @classmethod
+    def _normalize_dates_to_utc(cls, value: datetime | None) -> datetime | None:
+        return value.astimezone(UTC) if value is not None else None
 
 
 class PostStorage(Protocol):

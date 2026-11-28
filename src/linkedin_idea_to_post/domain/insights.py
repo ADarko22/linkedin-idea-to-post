@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
+from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.query import (
     ClusterSortField,
     MultiValueFilter,
@@ -30,8 +32,17 @@ class TopicCluster(BaseModel):
 
 class ClusterQuery(BaseModel):
     mode: ClusterMode = ClusterMode.HASHTAG
+    origins: list[PostOrigin] = Field(default_factory=list)
+    statuses: list[PostStatus] = Field(default_factory=list)
     hashtags: MultiValueFilter[str] = Field(default_factory=MultiValueFilter)
+    created_from: AwareDatetime | None = None
+    created_to: AwareDatetime | None = None
     sort_by: ClusterSortField = ClusterSortField.COUNT
     sort_direction: SortDirection = SortDirection.DESC
     limit: int = DEFAULT_CLUSTER_PAGE_SIZE
     page: int = 1
+
+    @field_validator("created_from", "created_to", mode="after")
+    @classmethod
+    def _normalize_dates_to_utc(cls, value: datetime | None) -> datetime | None:
+        return value.astimezone(UTC) if value is not None else None

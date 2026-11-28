@@ -6,14 +6,18 @@ from typing import Any, Literal
 
 from nicegui import ui
 
+from linkedin_idea_to_post.app_context import AppContext
 from linkedin_idea_to_post.domain.insights import TopicCluster
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
 from linkedin_idea_to_post.ui.gui import layout, primitives
 from linkedin_idea_to_post.ui.gui.helpers import (
+    PostFilterValues,
+    apply_post_body_edit,
     apply_unicode_style_to_selection,
     format_hashtags,
     format_word_count,
     post_short_preview,
+    run_blocking,
 )
 
 
@@ -454,3 +458,224 @@ def topic_cluster_card(
         primitives.cluster_label(cluster.label)
     card.on("click", lambda _, c=cluster: on_click(c))
     return card
+
+
+def render_post_list(
+    container: ui.column,
+    posts: Sequence[Post],
+    on_select: Callable[[Post], Any],
+    *,
+    empty_message: str = "No posts found.",
+) -> None:
+    container.clear()
+    with container:
+        if not posts:
+            primitives.text(empty_message, tone="empty")
+            return
+        for post in posts:
+            post_summary_card(post, on_select)
+
+
+class ManagedPostModal:
+    def __init__(
+        self,
+        ctx: AppContext,
+        *,
+        on_mutated: Callable[[], Awaitable[None]],
+    ) -> None:
+        self._ctx = ctx
+        self._on_mutated = on_mutated
+        self._active_post: Post | None = None
+
+        async def _save_edit(raw_body: str) -> None:
+            if self._active_post is None:
+                return
+            try:
+                updated = apply_post_body_edit(self._active_post, raw_body)
+            except ValueError as exc:
+                ui.notify(str(exc), type="warning")
+                return
+            await run_blocking(lambda: self._ctx.post_store_manager.save_post(updated))
+            self._active_post = updated
+            self.modal.close()
+            ui.notify("Post updated.", type="positive")
+            await self._on_mutated()
+
+        self.modal = PostReaderModal(editable=True, on_save=_save_edit)
+
+        with layout.modal_dialog(size="md", blur="blur(3px)") as (confirm_dialog, _):
+            primitives.heading("Delete post?", level=1)
+            primitives.text(
+                "This permanently removes the post and its embedding from your local archive.",
+                tone="muted",
+            )
+            with primitives.row(justify="end", gap="sm"):
+                cancel_del_btn = primitives.button(
+                    "Cancel", variant="flat", on_click=confirm_dialog.close
+                )
+                confirm_del_btn = primitives.button(
+                    "Delete",
+                    icon="delete",
+                    variant="outline",
+                    color="negative",
+                )
+
+        async def _confirm_delete() -> None:
+            post = self._active_post
+            if post is None:
+                confirm_dialog.close()
+                return
+            await run_blocking(
+                lambda: self._ctx.post_store_manager.delete_post(post.id)
+            )
+            self._active_post = None
+            confirm_dialog.close()
+            self.modal.close()
+            ui.notify("Post deleted.", type="positive")
+            await self._on_mutated()
+
+        confirm_del_btn.on_click(
+            lambda: run_with_disabled(
+                [cancel_del_btn, confirm_del_btn], _confirm_delete
+            )
+        )
+        self._confirm_dialog = confirm_dialog
+
+    def open(self, post: Post) -> None:
+        self._active_post = post
+
+        def _render_footer(target: Post) -> None:
+            primitives.button(
+                "Delete",
+                icon="delete",
+                variant="outline",
+                color="negative",
+                on_click=self._confirm_dialog.open,
+            )
+            if target.status != PostStatus.PUBLISHED:
+                primitives.button(
+                    "Edit",
+                    icon="edit",
+                    variant="outline",
+                    on_click=lambda: self.modal.set_edit_mode(True, target),
+                )
+            primitives.button("Close", variant="flat", on_click=self.modal.close)
+
+        self.modal.open(post, render_footer=_render_footer)
+
+
+class PostFilterMenuButton:
+    def __init__(
+        self,
+        *,
+        values: PostFilterValues,
+        on_change: Callable[[], Awaitable[None]],
+        extra_builder: Callable[[], None] | None = None,
+    ) -> None:
+        self._values = values
+        self._on_change = on_change
+        self._syncing = False
+
+        self.button = primitives.icon_button(
+            "filter_list",
+            color="primary" if values.has_active else "grey-7",
+            tooltip="Filters",
+        )
+
+        with self.button, layout.filter_menu():
+            primitives.heading("Filters", level=2)
+
+            origin_select = primitives.select_input(
+                options=[o.value for o in PostOrigin],
+                label="Origin",
+                value=[o.value for o in values.origins],
+                multiple=True,
+                use_chips=True,
+                clearable=True,
+                width="auto",
+                compact=True,
+            )
+            status_select = primitives.select_input(
+                options=[s.value for s in PostStatus],
+                label="Status",
+                value=[s.value for s in values.statuses],
+                multiple=True,
+                use_chips=True,
+                clearable=True,
+                width="auto",
+                compact=True,
+            )
+            date_from_input = primitives.date_input(
+                label="From",
+                value=values.date_from,
+                clearable=True,
+            )
+            date_to_input = primitives.date_input(
+                label="To",
+                value=values.date_to,
+                clearable=True,
+            )
+
+            if extra_builder is not None:
+                extra_builder()
+
+            async def _notify_change() -> None:
+                self._refresh_indicator()
+                await self._on_change()
+
+            async def _on_origin_change(e: Any) -> None:
+                if self._syncing:
+                    return
+                self._values.origins = [PostOrigin(v) for v in (e.value or [])]
+                await _notify_change()
+
+            async def _on_status_change(e: Any) -> None:
+                if self._syncing:
+                    return
+                self._values.statuses = [PostStatus(v) for v in (e.value or [])]
+                await _notify_change()
+
+            async def _on_date_from_change(e: Any) -> None:
+                if self._syncing:
+                    return
+                self._values.date_from = e.value or ""
+                await _notify_change()
+
+            async def _on_date_to_change(e: Any) -> None:
+                if self._syncing:
+                    return
+                self._values.date_to = e.value or ""
+                await _notify_change()
+
+            async def _clear_all() -> None:
+                self._syncing = True
+                try:
+                    self._values.origins = []
+                    self._values.statuses = []
+                    self._values.date_from = ""
+                    self._values.date_to = ""
+                    origin_select.set_value([])
+                    status_select.set_value([])
+                    date_from_input.set_value("")
+                    date_to_input.set_value("")
+                finally:
+                    self._syncing = False
+                await _notify_change()
+
+            origin_select.on_value_change(_on_origin_change)
+            status_select.on_value_change(_on_status_change)
+            date_from_input.on_value_change(_on_date_from_change)
+            date_to_input.on_value_change(_on_date_to_change)
+
+            with primitives.row(justify="end"):
+                primitives.button(
+                    "Clear Filters",
+                    variant="flat",
+                    size="sm",
+                    on_click=_clear_all,
+                )
+
+    def _refresh_indicator(self) -> None:
+        primitives.set_button_color(
+            self.button, "primary" if self._values.has_active else "grey-7"
+        )

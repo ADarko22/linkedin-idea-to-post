@@ -6,6 +6,7 @@ from uuid import UUID
 import pytest
 
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.ui.gui.helpers import PostFilterValues
 from linkedin_idea_to_post.ui.gui.posts_state import PostsState
 
 
@@ -30,7 +31,15 @@ def _make_post(
 
 
 def test_posts_state_pagination_and_query() -> None:
-    state = PostsState(limit=10, origins=["HUMAN"], statuses=["PUBLISHED"])
+    state = PostsState(
+        limit=10,
+        filters=PostFilterValues(
+            origins=[PostOrigin.HUMAN],
+            statuses=[PostStatus.PUBLISHED],
+            date_from="2026-03-01",
+            date_to="2026-03-31",
+        ),
+    )
     assert state.can_go_prev() is False
     assert state.prev_page() is False
     assert state.can_go_next(10) is True
@@ -45,6 +54,8 @@ def test_posts_state_pagination_and_query() -> None:
     assert query.limit == 10
     assert query.origins == [PostOrigin.HUMAN]
     assert query.statuses == [PostStatus.PUBLISHED]
+    assert query.created_from == datetime(2026, 3, 1, tzinfo=UTC)
+    assert query.created_to == datetime(2026, 3, 31, 23, 59, 59, 999999, tzinfo=UTC)
 
     state.reset_page()
     assert state.page == 1

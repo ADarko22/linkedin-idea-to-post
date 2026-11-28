@@ -4,10 +4,20 @@ import asyncio
 import html
 import re
 from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Literal, TypeVar
 
-from linkedin_idea_to_post.domain.post import Post
-from linkedin_idea_to_post.domain.post_helpers import toggle_unicode_style
+from linkedin_idea_to_post.domain.post import (
+    Post,
+    PostOrigin,
+    PostStatus,
+    count_words,
+)
+from linkedin_idea_to_post.domain.post_helpers import (
+    extract_hashtags,
+    toggle_unicode_style,
+)
 
 T = TypeVar("T")
 
@@ -80,3 +90,53 @@ def format_word_count(post: Post, *, compact: bool = True) -> str:
         return f"{post.word_count}w"
     unit = "word" if post.word_count == 1 else "words"
     return f"{post.word_count} {unit}"
+
+
+def apply_post_body_edit(post: Post, raw_body: str) -> Post:
+    body = raw_body.strip()
+    if not body:
+        raise ValueError("Post content cannot be empty.")
+    post_origin = (
+        PostOrigin.AI_EDIT if post.origin == PostOrigin.AI_DRAFT else post.origin
+    )
+    return post.model_copy(
+        update={
+            "body": body,
+            "hashtags": extract_hashtags(body),
+            "word_count": count_words(body),
+            "origin": post_origin,
+            "updated_at": datetime.now(UTC),
+        }
+    )
+
+
+def parse_filter_date(raw: str | None, *, end_of_day: bool = False) -> datetime | None:
+    text = (raw or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.strptime(text, "%Y-%m-%d")
+    except ValueError:
+        return None
+    if end_of_day:
+        return parsed.replace(
+            hour=23, minute=59, second=59, microsecond=999999, tzinfo=UTC
+        )
+    return parsed.replace(tzinfo=UTC)
+
+
+@dataclass
+class PostFilterValues:
+    origins: list[PostOrigin] = field(default_factory=list)
+    statuses: list[PostStatus] = field(default_factory=list)
+    date_from: str = ""
+    date_to: str = ""
+
+    @property
+    def has_active(self) -> bool:
+        return bool(
+            self.origins
+            or self.statuses
+            or self.date_from.strip()
+            or self.date_to.strip()
+        )

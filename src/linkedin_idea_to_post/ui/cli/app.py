@@ -153,7 +153,14 @@ def import_csv(csv_path: Path, commit: bool, verbose: bool) -> None:
 
 
 @cli.command("list-posts")
-@click.option("--limit", "-n", default=10, show_default=True, help="Max posts to show.")
+@click.option(
+    "--limit",
+    "-n",
+    type=click.IntRange(min=1),
+    default=10,
+    show_default=True,
+    help="Max posts to show.",
+)
 @click.option(
     "--hashtag",
     "-t",
@@ -238,6 +245,7 @@ def list_posts(
 @click.option(
     "--limit",
     "-n",
+    type=click.IntRange(min=1),
     default=20,
     show_default=True,
     help="Max hashtag groups per page.",
@@ -245,6 +253,7 @@ def list_posts(
 @click.option(
     "--page",
     "-p",
+    type=click.IntRange(min=1),
     default=1,
     show_default=True,
     help="Page number.",

@@ -48,7 +48,7 @@ _TRIGGERS_SQL = """
         INSERT OR IGNORE INTO post_hashtags (post_id, hashtag)
         SELECT NEW.id, LOWER(LTRIM(TRIM(value), '#'))
         FROM json_each(NEW.doc, '$.hashtags')
-        WHERE TRIM(value) != '';
+        WHERE LOWER(TRIM(LTRIM(TRIM(value), '#'))) != '';
     END;
 
     CREATE TRIGGER IF NOT EXISTS update_post_hashtags_after_delete_on_posts AFTER DELETE ON posts
@@ -62,7 +62,7 @@ _TRIGGERS_SQL = """
         INSERT OR IGNORE INTO post_hashtags (post_id, hashtag)
         SELECT NEW.id, LOWER(LTRIM(TRIM(value), '#'))
         FROM json_each(NEW.doc, '$.hashtags')
-        WHERE TRIM(value) != '';
+        WHERE LOWER(TRIM(LTRIM(TRIM(value), '#'))) != '';
     END;
 """
 
@@ -161,7 +161,7 @@ def _backfill_post_hashtags(conn: sqlite3.Connection) -> None:
             INSERT OR IGNORE INTO post_hashtags (post_id, hashtag)
             SELECT p.id, LOWER(LTRIM(TRIM(j.value), '#'))
             FROM posts p, json_each(p.doc, '$.hashtags') j
-            WHERE TRIM(j.value) != ''
+            WHERE LOWER(TRIM(LTRIM(TRIM(j.value), '#'))) != ''
             """
         )
 

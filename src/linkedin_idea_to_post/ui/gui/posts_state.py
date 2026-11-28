@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus, count_words
-from linkedin_idea_to_post.domain.post_helpers import extract_hashtags
+from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.storage import PostGetQuery
+from linkedin_idea_to_post.ui.gui.helpers import (
+    PostFilterValues,
+    apply_post_body_edit,
+    parse_filter_date,
+)
 
 DEFAULT_PAGE_SIZE = 20
 MIN_PAGE_SIZE = 1
@@ -17,9 +20,24 @@ class PostsState:
     limit: int = DEFAULT_PAGE_SIZE
     page: int = 1
     search_term: str = ""
-    origins: list[str] = field(default_factory=list)
-    statuses: list[str] = field(default_factory=list)
+    filters: PostFilterValues = field(default_factory=PostFilterValues)
     active_post: Post | None = None
+
+    @property
+    def origins(self) -> list[str]:
+        return [o.value for o in self.filters.origins]
+
+    @origins.setter
+    def origins(self, values: list[str]) -> None:
+        self.filters.origins = [PostOrigin(v) for v in values]
+
+    @property
+    def statuses(self) -> list[str]:
+        return [s.value for s in self.filters.statuses]
+
+    @statuses.setter
+    def statuses(self, values: list[str]) -> None:
+        self.filters.statuses = [PostStatus(v) for v in values]
 
     def set_limit(self, raw_limit: int | float | None) -> int:
         self.limit = max(MIN_PAGE_SIZE, int(raw_limit or DEFAULT_PAGE_SIZE))
@@ -45,8 +63,10 @@ class PostsState:
 
     def build_query(self) -> PostGetQuery:
         return PostGetQuery(
-            origins=[PostOrigin(v) for v in self.origins],
-            statuses=[PostStatus(v) for v in self.statuses],
+            origins=list(self.filters.origins),
+            statuses=list(self.filters.statuses),
+            created_from=parse_filter_date(self.filters.date_from),
+            created_to=parse_filter_date(self.filters.date_to, end_of_day=True),
             limit=self.limit,
             page=self.page,
         )
@@ -65,21 +85,4 @@ class PostsState:
     def build_updated_post(self, raw_body: str) -> Post | None:
         if self.active_post is None:
             return None
-        updated_body = raw_body.strip()
-        if not updated_body:
-            raise ValueError("Post body cannot be empty.")
-
-        post_origin = (
-            PostOrigin.AI_EDIT
-            if self.active_post.origin == PostOrigin.AI_DRAFT
-            else self.active_post.origin
-        )
-        return self.active_post.model_copy(
-            update={
-                "body": updated_body,
-                "word_count": count_words(updated_body),
-                "hashtags": extract_hashtags(updated_body),
-                "origin": post_origin,
-                "updated_at": datetime.now(UTC),
-            }
-        )
+        return apply_post_body_edit(self.active_post, raw_body)

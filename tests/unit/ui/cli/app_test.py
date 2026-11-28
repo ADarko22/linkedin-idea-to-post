@@ -60,3 +60,17 @@ def test_cli_list_posts_passes_hashtag_and_sort(monkeypatch, post_factory) -> No
     assert query.hashtags.values == ["ai"]
     assert query.sort_direction == SortDirection.ASC
     assert query.limit == 5
+
+
+def test_cli_list_posts_and_insights_reject_non_positive_pagination() -> None:
+    runner = CliRunner()
+    res_list = runner.invoke(
+        cli_app.cli, ["list-posts", "--limit", "0", "--no-interactive"]
+    )
+    assert res_list.exit_code != 0
+
+    res_insights_limit = runner.invoke(cli_app.cli, ["insights", "--limit", "0"])
+    assert res_insights_limit.exit_code != 0
+
+    res_insights_page = runner.invoke(cli_app.cli, ["insights", "--page", "0"])
+    assert res_insights_page.exit_code != 0
