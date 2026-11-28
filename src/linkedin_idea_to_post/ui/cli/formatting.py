@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from rich.console import Console
@@ -9,6 +10,29 @@ from rich.text import Text
 
 from linkedin_idea_to_post.config import AppConfig
 from linkedin_idea_to_post.domain.post import Post
+
+_URL_PATTERN = re.compile(r"https?://[^\s<>\"')\]]+")
+
+
+def format_body_for_rich(body: str, *, base_style: str = "") -> Text:
+    text = Text()
+    last_end = 0
+    for match in _URL_PATTERN.finditer(body):
+        start, end = match.span()
+        if start > last_end:
+            text.append(body[last_end:start], style=base_style)
+        url = match.group(0).rstrip(".,;:!?")
+        trailing = match.group(0)[len(url) :]
+        link_style = f"underline cyan link {url}"
+        if base_style:
+            link_style = f"{base_style} {link_style}"
+        text.append(url, style=link_style)
+        if trailing:
+            text.append(trailing, style=base_style)
+        last_end = end
+    if last_end < len(body):
+        text.append(body[last_end:], style=base_style)
+    return text
 
 
 def _build_errors_table(
@@ -60,17 +84,18 @@ def render_post_panel(
     title: str | None = None,
     border_style: str = "cyan",
 ) -> None:
-    content = (
-        f"[dim]ID: {post.id}[/dim]\n"
-        f"[dim]Created: {post.created_at} | Updated: {post.updated_at}[/dim]\n"
-        f"[dim]Origin: {post.origin} | Status: {post.status}[/dim]\n\n"
-        f"{post.body}"
+    content = Text()
+    content.append(f"ID: {post.id}\n", style="dim")
+    content.append(
+        f"Created: {post.created_at} | Updated: {post.updated_at}\n", style="dim"
     )
+    content.append(f"Origin: {post.origin} | Status: {post.status}\n\n", style="dim")
+    content.append_text(format_body_for_rich(post.body))
     console.print(Panel(content, title=title, border_style=border_style))
 
 
 def render_dry_run_draft(console: Console, generated_content: str) -> None:
-    content = f"[dim]{Text(generated_content)}[/dim]\n"
+    content = format_body_for_rich(generated_content, base_style="dim")
     console.print(Panel(content, title="Generated Draft", border_style="dim"))
 
 
