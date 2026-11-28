@@ -18,6 +18,7 @@ from linkedin_idea_to_post.domain.post_helpers import (
     extract_hashtags,
     toggle_unicode_style,
 )
+from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
 
 T = TypeVar("T")
 
@@ -140,3 +141,53 @@ class PostFilterValues:
             or self.date_from.strip()
             or self.date_to.strip()
         )
+
+    @property
+    def has_date_filter(self) -> bool:
+        return bool(self.date_from.strip() or self.date_to.strip())
+
+    @property
+    def has_origin_status_filter(self) -> bool:
+        return bool(self.origins or self.statuses)
+
+
+def toggle_post_sort(
+    current_by: PostSortField,
+    current_dir: SortDirection,
+    target_by: PostSortField,
+) -> tuple[PostSortField, SortDirection]:
+    if current_by == target_by:
+        next_dir = (
+            SortDirection.ASC
+            if current_dir == SortDirection.DESC
+            else SortDirection.DESC
+        )
+        return target_by, next_dir
+    return target_by, SortDirection.DESC
+
+
+def sort_and_filter_posts(
+    posts: list[Post],
+    *,
+    filters: PostFilterValues,
+    sort_by: PostSortField = PostSortField.CREATED_AT,
+    sort_direction: SortDirection = SortDirection.DESC,
+) -> list[Post]:
+    date_from = parse_filter_date(filters.date_from, end_of_day=False)
+    date_to = parse_filter_date(filters.date_to, end_of_day=True)
+    result = [
+        p
+        for p in posts
+        if (not filters.origins or p.origin in filters.origins)
+        and (not filters.statuses or p.status in filters.statuses)
+        and (date_from is None or p.created_at >= date_from)
+        and (date_to is None or p.created_at <= date_to)
+    ]
+    reverse = sort_direction == SortDirection.DESC
+    if sort_by == PostSortField.WORD_COUNT:
+        result.sort(key=lambda p: (p.word_count, p.created_at), reverse=reverse)
+    elif sort_by == PostSortField.UPDATED_AT:
+        result.sort(key=lambda p: p.updated_at, reverse=reverse)
+    else:
+        result.sort(key=lambda p: p.created_at, reverse=reverse)
+    return result

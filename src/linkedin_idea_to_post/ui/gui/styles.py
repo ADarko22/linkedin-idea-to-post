@@ -141,6 +141,19 @@ body {
   border: 1px solid var(--li2p-border);
   border-radius: 6px;
 }
+.li2p-table-header {
+  background: var(--li2p-surface-subtle);
+  border: 1px solid var(--li2p-border);
+  border-radius: 6px;
+}
+.li2p-table-sort {
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.12s ease;
+}
+.li2p-table-sort:hover {
+  color: var(--li2p-text) !important;
+}
 
 .li2p-accent-manual {
   border-left: 2px solid rgba(94, 155, 146, 0.55) !important;
@@ -492,14 +505,21 @@ class LayoutClass:
     ACCENT_MANUAL = "li2p-accent-manual"
     ACCENT_SUGGESTED = "li2p-accent-suggested"
     FILTER_MENU_CARD = "li2p-surface w-80 max-w-[92vw] p-3.5 gap-3"
+    FILTER_MENU_SM = "li2p-surface w-64 max-w-[90vw] p-3 gap-2.5"
     FILTER_SECTION_LABEL = (
         "text-[11px] font-semibold uppercase tracking-wider text-grey-6"
     )
     FILTER_CHECKBOX_GROUP = "w-full flex flex-wrap gap-x-3 gap-y-1"
     FILTER_DATE_GRID = "w-full grid grid-cols-2 gap-2"
-    POST_COL_WORDS = "w-14 flex justify-end shrink-0"
-    POST_COL_DATE = "w-24 flex justify-end shrink-0"
-    POST_COL_STATUS = "w-28 flex justify-end shrink-0"
+    TABLE_HEADER = "li2p-table-header w-full px-3 py-1.5 shrink-0"
+    TABLE_HEADER_LABEL = (
+        "text-[11px] font-semibold uppercase tracking-wider text-grey-6"
+    )
+    TABLE_SORT_TRIGGER = "li2p-table-sort inline-flex items-center gap-0.5 text-[11px] font-semibold uppercase tracking-wider text-grey-6"
+    POST_COL_SELECT = "w-6 flex justify-center shrink-0"
+    POST_COL_WORDS = "w-16 flex items-center justify-end gap-0.5 shrink-0"
+    POST_COL_DATE = "w-28 flex items-center justify-end gap-0.5 shrink-0"
+    POST_COL_STATUS = "w-32 flex items-center justify-end gap-0.5 shrink-0"
     NUMBER_WIDTHS: dict[str, str] = {
         "xs": "w-24 shrink-0",
         "sm": "w-28 shrink-0",

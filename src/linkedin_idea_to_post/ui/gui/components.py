@@ -9,6 +9,7 @@ from nicegui import ui
 from linkedin_idea_to_post.app_context import AppContext
 from linkedin_idea_to_post.domain.insights import TopicCluster
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
 from linkedin_idea_to_post.ui.gui import layout, primitives
 from linkedin_idea_to_post.ui.gui.helpers import (
     PostFilterValues,
@@ -712,4 +713,223 @@ class PostFilterMenuButton:
     def _refresh_indicator(self) -> None:
         primitives.set_button_color(
             self.button, "primary" if self._values.has_active else "grey-7"
+        )
+
+
+class PostTableHeader:
+    """Aligned post table header with per-column sorting and filter popovers."""
+
+    def __init__(
+        self,
+        *,
+        filters: PostFilterValues,
+        get_sort: Callable[[], tuple[PostSortField, SortDirection]],
+        on_sort: Callable[[PostSortField], Awaitable[None]],
+        on_filter: Callable[[], Awaitable[None]],
+        selectable: bool = False,
+        on_select_all: Callable[[bool], Any] | None = None,
+    ) -> None:
+        self._filters = filters
+        self._get_sort = get_sort
+        self._on_sort = on_sort
+        self._on_filter = on_filter
+        self._syncing = False
+        self.select_all_box: ui.checkbox | None = None
+
+        with (
+            primitives.table_header_row(),
+            primitives.row(justify="between", no_wrap=True, gap="md"),
+        ):
+            if selectable:
+                with primitives.post_cell("select"):
+                    self.select_all_box = primitives.checkbox(value=True, compact=True)
+                    if on_select_all is not None:
+                        self.select_all_box.on_value_change(
+                            lambda e: on_select_all(bool(e.value))
+                        )
+            primitives.table_header_label("Post", grow=True)
+
+            with primitives.row(full_width=False, shrink=True, gap="sm", no_wrap=True):
+                with primitives.post_cell("words"):
+                    _, self._words_icon = primitives.table_sort_trigger(
+                        "Words",
+                        tooltip="Sort by word count",
+                        on_click=lambda: self._handle_sort(PostSortField.WORD_COUNT),
+                    )
+
+                with primitives.post_cell("date"):
+                    _, self._date_icon = primitives.table_sort_trigger(
+                        "Date",
+                        tooltip="Sort by created date",
+                        on_click=lambda: self._handle_sort(PostSortField.CREATED_AT),
+                    )
+                    self._date_filter_btn = primitives.icon_button(
+                        "filter_alt",
+                        size="xs",
+                        color="primary" if filters.has_date_filter else "grey-7",
+                        tooltip="Filter by date range",
+                    )
+                    with self._date_filter_btn, layout.filter_menu(size="sm") as d_menu:
+                        primitives.filter_section_label("Created Date")
+                        with primitives.filter_date_grid():
+                            date_from_input = primitives.date_input(
+                                label="From",
+                                value=filters.date_from,
+                                clearable=True,
+                            )
+                            date_to_input = primitives.date_input(
+                                label="To",
+                                value=filters.date_to,
+                                clearable=True,
+                            )
+
+                        async def _on_df(e: Any) -> None:
+                            if self._syncing:
+                                return
+                            self._filters.date_from = e.value or ""
+                            await self._notify_filter()
+
+                        async def _on_dt(e: Any) -> None:
+                            if self._syncing:
+                                return
+                            self._filters.date_to = e.value or ""
+                            await self._notify_filter()
+
+                        async def _clear_dates() -> None:
+                            self._syncing = True
+                            try:
+                                self._filters.date_from = ""
+                                self._filters.date_to = ""
+                                date_from_input.set_value("")
+                                date_to_input.set_value("")
+                            finally:
+                                self._syncing = False
+                            await self._notify_filter()
+
+                        date_from_input.on_value_change(_on_df)
+                        date_to_input.on_value_change(_on_dt)
+                        with primitives.row(justify="between"):
+                            primitives.button(
+                                "Clear",
+                                variant="flat",
+                                size="sm",
+                                on_click=_clear_dates,
+                            )
+                            primitives.button(
+                                "Done",
+                                variant="flat",
+                                size="sm",
+                                on_click=d_menu.close,
+                            )
+
+                with primitives.post_cell("status"):
+                    primitives.table_header_label("Origin · Status")
+                    self._os_filter_btn = primitives.icon_button(
+                        "filter_alt",
+                        size="xs",
+                        color="primary"
+                        if filters.has_origin_status_filter
+                        else "grey-7",
+                        tooltip="Filter by origin & status",
+                    )
+                    with self._os_filter_btn, layout.filter_menu(size="sm") as os_menu:
+                        origin_boxes: dict[PostOrigin, ui.checkbox] = {}
+                        primitives.filter_section_label("Origin")
+                        with primitives.filter_checkbox_group():
+                            for origin in PostOrigin:
+                                origin_boxes[origin] = primitives.checkbox(
+                                    _ORIGIN_LABELS.get(origin, origin.value),
+                                    value=origin in filters.origins,
+                                )
+
+                        status_boxes: dict[PostStatus, ui.checkbox] = {}
+                        primitives.filter_section_label("Status")
+                        with primitives.filter_checkbox_group():
+                            for status in PostStatus:
+                                status_boxes[status] = primitives.checkbox(
+                                    _STATUS_LABELS.get(status, status.value),
+                                    value=status in filters.statuses,
+                                )
+
+                        async def _on_orig(origin: PostOrigin, checked: bool) -> None:
+                            if self._syncing:
+                                return
+                            if checked and origin not in self._filters.origins:
+                                self._filters.origins.append(origin)
+                            elif not checked and origin in self._filters.origins:
+                                self._filters.origins.remove(origin)
+                            await self._notify_filter()
+
+                        async def _on_stat(status: PostStatus, checked: bool) -> None:
+                            if self._syncing:
+                                return
+                            if checked and status not in self._filters.statuses:
+                                self._filters.statuses.append(status)
+                            elif not checked and status in self._filters.statuses:
+                                self._filters.statuses.remove(status)
+                            await self._notify_filter()
+
+                        async def _clear_os() -> None:
+                            self._syncing = True
+                            try:
+                                self._filters.origins = []
+                                self._filters.statuses = []
+                                for box in origin_boxes.values():
+                                    box.set_value(False)
+                                for box in status_boxes.values():
+                                    box.set_value(False)
+                            finally:
+                                self._syncing = False
+                            await self._notify_filter()
+
+                        for orig, box in origin_boxes.items():
+                            box.on_value_change(
+                                lambda e, o=orig: _on_orig(o, bool(e.value))
+                            )
+                        for stat, box in status_boxes.items():
+                            box.on_value_change(
+                                lambda e, s=stat: _on_stat(s, bool(e.value))
+                            )
+                        with primitives.row(justify="between"):
+                            primitives.button(
+                                "Clear",
+                                variant="flat",
+                                size="sm",
+                                on_click=_clear_os,
+                            )
+                            primitives.button(
+                                "Done",
+                                variant="flat",
+                                size="sm",
+                                on_click=os_menu.close,
+                            )
+
+        self.refresh()
+
+    async def _handle_sort(self, field: PostSortField) -> None:
+        await self._on_sort(field)
+        self.refresh()
+
+    async def _notify_filter(self) -> None:
+        self.refresh()
+        await self._on_filter()
+
+    def refresh(self) -> None:
+        sort_by, sort_dir = self._get_sort()
+        arrow = "arrow_upward" if sort_dir == SortDirection.ASC else "arrow_downward"
+        primitives.set_icon_name(
+            self._words_icon,
+            arrow if sort_by == PostSortField.WORD_COUNT else "unfold_more",
+        )
+        primitives.set_icon_name(
+            self._date_icon,
+            arrow if sort_by == PostSortField.CREATED_AT else "unfold_more",
+        )
+        primitives.set_button_color(
+            self._date_filter_btn,
+            "primary" if self._filters.has_date_filter else "grey-7",
+        )
+        primitives.set_button_color(
+            self._os_filter_btn,
+            "primary" if self._filters.has_origin_status_filter else "grey-7",
         )

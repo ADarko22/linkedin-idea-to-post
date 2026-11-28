@@ -392,13 +392,47 @@ def filter_date_grid() -> ui.element:
     return ui.element("div").classes(LayoutClass.FILTER_DATE_GRID)
 
 
-def post_cell(col: Literal["words", "date", "status"]) -> ui.element:
+def post_cell(col: Literal["select", "words", "date", "status"]) -> ui.element:
     cls_map = {
+        "select": LayoutClass.POST_COL_SELECT,
         "words": LayoutClass.POST_COL_WORDS,
         "date": LayoutClass.POST_COL_DATE,
         "status": LayoutClass.POST_COL_STATUS,
     }
     return ui.element("div").classes(cls_map[col])
+
+
+def table_header_row() -> ui.element:
+    return ui.element("div").classes(LayoutClass.TABLE_HEADER)
+
+
+def table_header_label(value: str, *, grow: bool = False) -> ui.label:
+    cls = (
+        f"{LayoutClass.TABLE_HEADER_LABEL} col min-w-0"
+        if grow
+        else LayoutClass.TABLE_HEADER_LABEL
+    )
+    return ui.label(value).classes(cls)
+
+
+def table_sort_trigger(
+    label: str,
+    *,
+    tooltip: str | None = None,
+    on_click: Callable[..., Any],
+) -> tuple[ui.element, ui.icon]:
+    trigger = ui.element("div").classes(LayoutClass.TABLE_SORT_TRIGGER)
+    if tooltip:
+        trigger.tooltip(tooltip)
+    trigger.on("click", on_click)
+    with trigger:
+        ui.label(label)
+        icon = ui.icon("unfold_more", size="14px")
+    return trigger, icon
+
+
+def set_icon_name(icon: ui.icon, name: str) -> None:
+    icon.set_name(name)
 
 
 def expansion(*, grow: bool = False) -> ui.expansion:

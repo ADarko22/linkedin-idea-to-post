@@ -124,3 +124,63 @@ def test_utf16_offset_accounts_for_non_bmp_unicode() -> None:
     js = _find_textarea_js(42)
     assert "qRef" in js
     assert "c42" in js
+
+
+def test_toggle_post_sort_switches_field_and_direction() -> None:
+    from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
+    from linkedin_idea_to_post.ui.gui.helpers import toggle_post_sort
+
+    by, direction = toggle_post_sort(
+        PostSortField.CREATED_AT, SortDirection.DESC, PostSortField.CREATED_AT
+    )
+    assert (by, direction) == (PostSortField.CREATED_AT, SortDirection.ASC)
+
+    by2, direction2 = toggle_post_sort(by, direction, PostSortField.WORD_COUNT)
+    assert (by2, direction2) == (PostSortField.WORD_COUNT, SortDirection.DESC)
+
+
+def test_sort_and_filter_posts_applies_filters_and_sorting() -> None:
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+    from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
+    from linkedin_idea_to_post.ui.gui.helpers import (
+        PostFilterValues,
+        sort_and_filter_posts,
+    )
+
+    p1 = Post(
+        id=uuid4(),
+        url=None,
+        body="Short post",
+        hashtags=set(),
+        origin=PostOrigin.HUMAN,
+        status=PostStatus.PUBLISHED,
+        created_at=datetime(2026, 1, 10, tzinfo=UTC),
+        updated_at=datetime(2026, 1, 10, tzinfo=UTC),
+    )
+    p2 = Post(
+        id=uuid4(),
+        url=None,
+        body="Much longer post with several words here",
+        hashtags=set(),
+        origin=PostOrigin.AI_DRAFT,
+        status=PostStatus.DRAFT,
+        created_at=datetime(2026, 2, 10, tzinfo=UTC),
+        updated_at=datetime(2026, 2, 10, tzinfo=UTC),
+    )
+
+    filtered = sort_and_filter_posts(
+        [p1, p2],
+        filters=PostFilterValues(origins=[PostOrigin.AI_DRAFT]),
+    )
+    assert filtered == [p2]
+
+    sorted_by_words = sort_and_filter_posts(
+        [p1, p2],
+        filters=PostFilterValues(),
+        sort_by=PostSortField.WORD_COUNT,
+        sort_direction=SortDirection.ASC,
+    )
+    assert sorted_by_words == [p1, p2]
