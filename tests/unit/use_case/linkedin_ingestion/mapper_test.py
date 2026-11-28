@@ -103,9 +103,22 @@ def test_extract_sanitized_body():
 
 
 def test_extract_formatted_body_preserves_unicode_emojis_and_paragraphs() -> None:
-    raw = '"""🚀 𝗛𝗲𝗹𝗹𝗼 ""LinkedIn""!\n\nCheck https://example.com\n\n\n#𝗽𝘆𝘁𝗵𝗼𝗻"""'
-    expected = '🚀 𝗛𝗲𝗹𝗹𝗼 "LinkedIn"!\n\nCheck https://example.com\n\n#𝗽𝘆𝘁𝗵𝗼𝗻'
+    raw = (
+        '"𝙀𝙫𝙚𝙧𝙮 𝙨𝙮𝙨𝙩𝙚𝙢 𝙞𝙨 𝙗𝙪𝙞𝙡𝙩 𝙛𝙤𝙧 𝙖 𝙥𝙪𝙧𝙥𝙤𝙨𝙚.""\n'
+        '"— Author"\n'
+        '""\n'
+        '"The chapter, "𝙏𝙝𝙚 𝙁𝙪𝙩𝙪𝙧𝙚", ends well."\n'
+        '""\n'
+        '"#𝗽𝘆𝘁𝗵𝗼𝗻'
+    )
+    expected = (
+        '"𝙀𝙫𝙚𝙧𝙮 𝙨𝙮𝙨𝙩𝙚𝙢 𝙞𝙨 𝙗𝙪𝙞𝙡𝙩 𝙛𝙤𝙧 𝙖 𝙥𝙪𝙧𝙥𝙤𝙨𝙚."\n'
+        "— Author\n\n"
+        'The chapter, "𝙏𝙝𝙚 𝙁𝙪𝙩𝙪𝙧𝙚", ends well.\n\n'
+        "#𝗽𝘆𝘁𝗵𝗼𝗻"
+    )
     assert extract_formatted_body(raw) == expected
+    assert extract_formatted_body("Single line post 😍") == "Single line post 😍"
     assert extract_formatted_body("") == ""
     assert extract_formatted_body("   \n  ") == ""
 

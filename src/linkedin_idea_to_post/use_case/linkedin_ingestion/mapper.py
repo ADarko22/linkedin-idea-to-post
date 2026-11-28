@@ -45,18 +45,28 @@ def extract_post_uuid(share_link: str) -> uuid.UUID:
 # Extract Formatted & Sanitized body
 def extract_formatted_body(share_commentary: str) -> str:
     """
-    Cleans LinkedIn CSV quote escaping and line endings while preserving
-    Unicode formatting (bold/italic), emojis, URLs, and paragraph breaks.
+    Cleans LinkedIn CSV per-line quote wrapping and line endings while preserving
+    Unicode formatting (bold/italic), emojis, URLs, genuine quotes, and paragraph breaks.
     """
     if not share_commentary:
         return ""
 
-    cleaned = share_commentary.replace("\r\n", "\n").replace("\r", "\n")
-    cleaned = cleaned.replace('""', '"').strip()
-    cleaned = re.sub(r'^"+|"+$', "", cleaned).strip()
+    normalized = share_commentary.replace("\r\n", "\n").replace("\r", "\n")
+    lines = normalized.split("\n")
 
-    lines = [line.strip() for line in cleaned.splitlines()]
-    formatted = "\n".join(lines).strip()
+    is_linkedin_multiline = (
+        len(lines) > 1
+        and lines[0].endswith('"')
+        and lines[-1].startswith('"')
+        and all(line.startswith('"') and line.endswith('"') for line in lines[1:-1])
+    )
+    if is_linkedin_multiline:
+        lines[0] = lines[0][:-1]
+        lines[1:-1] = [line[1:-1] for line in lines[1:-1]]
+        lines[-1] = lines[-1][1:]
+
+    cleaned_lines = [line.strip() for line in lines]
+    formatted = "\n".join(cleaned_lines).strip()
     return re.sub(r"\n{3,}", "\n\n", formatted)
 
 
