@@ -85,8 +85,9 @@ def build_draft_tab(ctx: AppContext) -> None:
 
         with layout.panel_card(size="fill"):
             with primitives.row(justify="between", shrink=True):
-                primitives.heading("Draft", level=1)
-                status_lbl = primitives.text("", tone="mono")
+                with primitives.row(full_width=False, gap="sm", shrink=True):
+                    primitives.heading("Draft", level=1)
+                    status_lbl = primitives.text("", tone="mono")
 
             history_row = primitives.row(wrap=True, gap="xs", shrink=True)
             history_row.set_visibility(False)
@@ -94,16 +95,17 @@ def build_draft_tab(ctx: AppContext) -> None:
             editor = primitives.textarea(
                 placeholder="Generated draft appears here...", fill=True
             )
-
             with primitives.row(justify="between", wrap=True, shrink=True):
-                use_idea_btn = primitives.button(
-                    "Use as Idea",
-                    icon="north_west",
-                    variant="flat",
-                    hover_label=True,
-                    tooltip="Copy draft to Idea",
-                )
-                use_idea_btn.set_enabled(False)
+                with primitives.row(full_width=False, gap="xs", shrink=True):
+                    use_idea_btn = primitives.button(
+                        "Use as Idea",
+                        icon="north_west",
+                        variant="flat",
+                        hover_label=True,
+                        tooltip="Copy draft to Idea",
+                    )
+                    use_idea_btn.set_enabled(False)
+                    components.formatting_toolbar(editor)
                 with primitives.row(full_width=False, gap="xs", shrink=True):
                     save_draft_btn = primitives.button(
                         "Draft",

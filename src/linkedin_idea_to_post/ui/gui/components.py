@@ -9,6 +9,7 @@ from nicegui import ui
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
 from linkedin_idea_to_post.ui.gui import layout, primitives
 from linkedin_idea_to_post.ui.gui.helpers import (
+    apply_unicode_style_to_selection,
     format_hashtags,
     format_word_count,
     post_short_preview,
@@ -89,7 +90,7 @@ def expandable_post_card(
             tags = format_hashtags(post)
             if tags:
                 primitives.text(tags, tone="tags")
-            primitives.text(post.body, tone="prose")
+            primitives.formatted_text(post.body, tone="prose")
 
     return card, cb
 
@@ -140,6 +141,64 @@ _HEIGHT_MAP: dict[str, str] = {
 }
 
 
+def formatting_toolbar(
+    editor: ui.textarea,
+    *,
+    include_copy: bool = True,
+) -> ui.row:
+    """Compact Unicode Bold/Italic selection toolbar (+ optional Copy) for a textarea."""
+
+    async def _apply_style(style: Literal["bold", "italic"]) -> None:
+        selection = await ui.run_javascript(
+            f"(() => {{ const comp = getElement({editor.id}); "
+            "const el = comp?.$refs?.input || comp?.$el?.querySelector('textarea'); "
+            "return el ? [el.selectionStart ?? 0, el.selectionEnd ?? 0] : [0, 0]; })()"
+        )
+        if not isinstance(selection, list) or len(selection) != 2:
+            return
+        start, end = int(selection[0]), int(selection[1])
+        current = editor.value or ""
+        new_text, new_start, new_end = apply_unicode_style_to_selection(
+            current, start, end, style
+        )
+        if new_start == new_end:
+            ui.notify("Select text to format.", type="info")
+            return
+        editor.set_value(new_text)
+        await ui.run_javascript(
+            f"(() => {{ const comp = getElement({editor.id}); "
+            "const el = comp?.$refs?.input || comp?.$el?.querySelector('textarea'); "
+            f"if (el) {{ el.focus(); el.setSelectionRange({new_start}, {new_end}); }} }})()"
+        )
+
+    def _copy_editor() -> None:
+        text = editor.value or ""
+        if not text.strip():
+            ui.notify("Nothing to copy.", type="warning")
+            return
+        ui.clipboard.write(text)
+        ui.notify("Copied to clipboard.", type="positive")
+
+    with primitives.row(full_width=False, gap="xs", shrink=True) as toolbar:
+        primitives.icon_button(
+            "format_bold",
+            tooltip="Bold (Unicode)",
+            on_click=lambda: _apply_style("bold"),
+        )
+        primitives.icon_button(
+            "format_italic",
+            tooltip="Italic (Unicode)",
+            on_click=lambda: _apply_style("italic"),
+        )
+        if include_copy:
+            primitives.icon_button(
+                "content_copy",
+                tooltip="Copy to clipboard",
+                on_click=_copy_editor,
+            )
+    return toolbar
+
+
 class PostReaderModal:
     """Reusable modal dialog for inspecting (and optionally editing) a Post."""
 
@@ -156,6 +215,15 @@ class PostReaderModal:
     ) -> None:
         resolved_size = _SIZE_MAP.get(width_classes or size, "lg")
         resolved_height = _HEIGHT_MAP.get(body_height, "md")
+        self._current_post: Post | None = None
+
+        def _copy_post() -> None:
+            if self._current_post is None or not self._current_post.body.strip():
+                ui.notify("Nothing to copy.", type="warning")
+                return
+            ui.clipboard.write(self._current_post.body)
+            ui.notify("Copied to clipboard.", type="positive")
+
         with layout.modal_dialog(resolved_size, blur=blur) as (dialog, _):
             self.dialog = dialog
             self._has_custom_title = title is not None
@@ -164,18 +232,30 @@ class PostReaderModal:
                     with primitives.row(full_width=False, gap="sm", align="baseline"):
                         primitives.heading(title, level=1)
                         self._meta = primitives.text("", tone="mono")
-                    primitives.icon_button("close", on_click=dialog.close)
+                    with primitives.row(full_width=False, gap="xs", shrink=True):
+                        primitives.icon_button(
+                            "content_copy",
+                            tooltip="Copy to clipboard",
+                            on_click=_copy_post,
+                        )
+                        primitives.icon_button("close", on_click=dialog.close)
                 self._badge = None
             else:
                 with primitives.row(justify="between", wrap=True):
                     with primitives.row(full_width=False):
                         self._meta = primitives.text("", tone="mono")
                         self._badge = primitives.badge("")
-                    primitives.icon_button("close", on_click=dialog.close)
+                    with primitives.row(full_width=False, gap="xs", shrink=True):
+                        primitives.icon_button(
+                            "content_copy",
+                            tooltip="Copy to clipboard",
+                            on_click=_copy_post,
+                        )
+                        primitives.icon_button("close", on_click=dialog.close)
 
             self._tags = primitives.text("", tone="tags")
             with primitives.scroll_box(height=resolved_height):
-                self._body = primitives.text("", tone="prose")
+                self._body = primitives.formatted_text("", tone="prose")
 
             self._edit_box: ui.column | None = None
             self._editor: ui.textarea | None = None
@@ -184,6 +264,7 @@ class PostReaderModal:
                 edit_box.set_visibility(False)
                 with edit_box:
                     editor = primitives.textarea(label="Edit post body", autogrow=True)
+                    formatting_toolbar(editor, include_copy=False)
                     with primitives.row(justify="end"):
                         cancel_btn = primitives.button(
                             "Cancel",
@@ -233,10 +314,11 @@ class PostReaderModal:
             self._badge.set_text(format_post_badge(post.origin, post.status))
             primitives.set_badge_color(self._badge, status_badge_color(post.status))
 
+        self._current_post = post
         tags_str = format_hashtags(post)
         self._tags.set_text(tags_str)
         self._tags.set_visibility(bool(tags_str))
-        self._body.set_text(post.body)
+        primitives.set_formatted_text(self._body, post.body)
 
         self.footer.clear()
         if render_footer is not None:

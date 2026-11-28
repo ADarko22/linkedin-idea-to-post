@@ -5,6 +5,7 @@ from typing import Any, Literal
 
 from nicegui import ui
 
+from linkedin_idea_to_post.ui.gui.helpers import render_formatted_body_html
 from linkedin_idea_to_post.ui.gui.styles import LayoutClass, Props
 
 Justify = Literal["start", "between", "end"]
@@ -130,6 +131,20 @@ def text(
 
 def pill(value: str = "", *, tone: PillTone = "neutral") -> ui.label:
     return ui.label(value).classes(_PILL_MAP[tone])
+
+
+def formatted_text(
+    value: str = "",
+    *,
+    tone: TextTone = "prose",
+) -> ui.html:
+    return ui.html(render_formatted_body_html(value), sanitize=False).classes(
+        _TONE_MAP[tone]
+    )
+
+
+def set_formatted_text(element: ui.html, value: str) -> None:
+    element.set_content(render_formatted_body_html(value))
 
 
 def button(

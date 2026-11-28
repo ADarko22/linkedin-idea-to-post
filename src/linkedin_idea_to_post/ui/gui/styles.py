@@ -281,6 +281,14 @@ body.body--dark .li2p-btn-soft-positive {
   font-size: 13.5px;
   line-height: 1.6;
 }
+.li2p-link {
+  color: #6B7FA6;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.li2p-link:hover {
+  opacity: 0.8;
+}
 """
 
 

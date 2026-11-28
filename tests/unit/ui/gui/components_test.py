@@ -10,9 +10,11 @@ from linkedin_idea_to_post.ui.gui.components import (
     status_badge_color,
 )
 from linkedin_idea_to_post.ui.gui.helpers import (
+    apply_unicode_style_to_selection,
     format_hashtags,
     format_word_count,
     post_short_preview,
+    render_formatted_body_html,
 )
 
 
@@ -75,3 +77,33 @@ def test_format_word_count() -> None:
     multi = _make_post(body="Hello LinkedIn world")
     assert format_word_count(multi) == "3w"
     assert format_word_count(multi, compact=False) == "3 words"
+
+
+def test_render_formatted_body_html_escapes_html_and_links_urls() -> None:
+    body = "🚀 𝗛𝗼𝗼𝗸 <script>alert(1)</script>\nSee https://example.com/a?x=1&y=2."
+    rendered = render_formatted_body_html(body)
+    assert "<script>" not in rendered
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in rendered
+    assert (
+        '<a href="https://example.com/a?x=1&amp;y=2" target="_blank" '
+        'rel="noopener noreferrer" class="li2p-link">'
+        "https://example.com/a?x=1&amp;y=2</a>."
+    ) in rendered
+
+
+def test_apply_unicode_style_to_selection_toggles_and_updates_range() -> None:
+    new_text, start, end = apply_unicode_style_to_selection(
+        "Hello LinkedIn world", 6, 14, "bold"
+    )
+    assert new_text == "Hello 𝗟𝗶𝗻𝗸𝗲𝗱𝗜𝗻 world"
+    assert (start, end) == (6, 14)
+
+    toggled_back, start2, end2 = apply_unicode_style_to_selection(
+        new_text, start, end, "bold"
+    )
+    assert toggled_back == "Hello LinkedIn world"
+    assert (start2, end2) == (6, 14)
+
+    unchanged, s0, e0 = apply_unicode_style_to_selection("Hello", 2, 2, "italic")
+    assert unchanged == "Hello"
+    assert (s0, e0) == (2, 2)
