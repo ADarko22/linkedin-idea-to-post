@@ -298,6 +298,7 @@ def select_input(
     value: Any = None,
     multiple: bool = False,
     use_chips: bool = False,
+    clearable: bool = False,
     width: str = "auto",
     compact: bool = False,
     tooltip: str | None = None,
@@ -305,6 +306,8 @@ def select_input(
     props = [Props.OUTLINED_DENSE]
     if use_chips:
         props.append("use-chips")
+    if clearable:
+        props.append("clearable")
     if compact:
         props.append("options-dense")
     sel = ui.select(
@@ -359,3 +362,34 @@ def expansion(*, grow: bool = False) -> ui.expansion:
     if grow:
         exp.classes(LayoutClass.EXPANSION_GROW)
     return exp
+
+
+def cluster_grid() -> ui.element:
+    return ui.element("div").classes(LayoutClass.CLUSTER_GRID)
+
+
+def cluster_card(*, tooltip: str | None = None) -> ui.element:
+    card = ui.element("div").classes(LayoutClass.CLUSTER_CARD)
+    if tooltip:
+        card.tooltip(tooltip)
+    return card
+
+
+def cluster_circle(
+    count: int,
+    *,
+    size_tier: Literal["sm", "md", "lg"] = "md",
+    active: bool = False,
+) -> ui.element:
+    base_cls = (
+        LayoutClass.CLUSTER_CIRCLE_ACTIVE if active else LayoutClass.CLUSTER_CIRCLE
+    )
+    size_cls = LayoutClass.CLUSTER_SIZES[size_tier]
+    circle = ui.element("div").classes(f"{base_cls} {size_cls}")
+    with circle:
+        ui.label(str(count))
+    return circle
+
+
+def cluster_label(value: str) -> ui.label:
+    return ui.label(value).classes(LayoutClass.CLUSTER_LABEL)

@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from nicegui import ui
 
+from linkedin_idea_to_post.domain.insights import TopicCluster
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
 from linkedin_idea_to_post.ui.gui import layout, primitives
 from linkedin_idea_to_post.ui.gui.helpers import (
@@ -423,4 +424,33 @@ def search_result_card(
                 size="xs",
                 on_click=lambda _, p=post: on_add_knowledge(p),
             )
+    return card
+
+
+def cluster_size_tier(
+    count: int, min_count: int, max_count: int
+) -> Literal["sm", "md", "lg"]:
+    if max_count <= min_count:
+        return "md"
+    ratio = (count - min_count) / (max_count - min_count)
+    if ratio >= 0.66:
+        return "lg"
+    if ratio >= 0.33:
+        return "md"
+    return "sm"
+
+
+def topic_cluster_card(
+    cluster: TopicCluster,
+    *,
+    size_tier: Literal["sm", "md", "lg"] = "md",
+    active: bool = False,
+    on_click: Callable[[TopicCluster], Any],
+) -> ui.element:
+    tooltip = f"{cluster.label} · {cluster.count} post(s)"
+    card = primitives.cluster_card(tooltip=tooltip)
+    with card:
+        primitives.cluster_circle(cluster.count, size_tier=size_tier, active=active)
+        primitives.cluster_label(cluster.label)
+    card.on("click", lambda _, c=cluster: on_click(c))
     return card
