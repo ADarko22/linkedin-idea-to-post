@@ -93,3 +93,25 @@ def test_posts_state_build_updated_post_transitions_ai_draft_to_ai_edit() -> Non
 
     with pytest.raises(ValueError, match="cannot be empty"):
         state.build_updated_post("   ")
+
+
+def test_posts_state_toggle_sort_resets_page_and_updates_query() -> None:
+    from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
+
+    state = PostsState(page=3)
+    assert state.sort_by == PostSortField.CREATED_AT
+    assert state.sort_direction == SortDirection.DESC
+
+    state.toggle_sort(PostSortField.CREATED_AT)
+    assert state.page == 1
+    assert state.sort_direction == SortDirection.ASC
+
+    state.next_page()
+    state.toggle_sort(PostSortField.WORD_COUNT)
+    assert state.page == 1
+    assert state.sort_by == PostSortField.WORD_COUNT
+    assert state.sort_direction == SortDirection.DESC
+
+    query = state.build_query()
+    assert query.sort_by == PostSortField.WORD_COUNT
+    assert query.sort_direction == SortDirection.DESC

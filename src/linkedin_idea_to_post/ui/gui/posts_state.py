@@ -3,11 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
 from linkedin_idea_to_post.domain.storage import PostGetQuery
 from linkedin_idea_to_post.ui.gui.helpers import (
     PostFilterValues,
     apply_post_body_edit,
     parse_filter_date,
+    toggle_post_sort,
 )
 
 DEFAULT_PAGE_SIZE = 20
@@ -21,6 +23,8 @@ class PostsState:
     page: int = 1
     search_term: str = ""
     filters: PostFilterValues = field(default_factory=PostFilterValues)
+    sort_by: PostSortField = PostSortField.CREATED_AT
+    sort_direction: SortDirection = SortDirection.DESC
     active_post: Post | None = None
 
     @property
@@ -61,12 +65,21 @@ class PostsState:
     def next_page(self) -> None:
         self.page += 1
 
+    def toggle_sort(self, field: PostSortField) -> tuple[PostSortField, SortDirection]:
+        self.sort_by, self.sort_direction = toggle_post_sort(
+            self.sort_by, self.sort_direction, field
+        )
+        self.reset_page()
+        return self.sort_by, self.sort_direction
+
     def build_query(self) -> PostGetQuery:
         return PostGetQuery(
             origins=list(self.filters.origins),
             statuses=list(self.filters.statuses),
             created_from=parse_filter_date(self.filters.date_from),
             created_to=parse_filter_date(self.filters.date_to, end_of_day=True),
+            sort_by=self.sort_by,
+            sort_direction=self.sort_direction,
             limit=self.limit,
             page=self.page,
         )

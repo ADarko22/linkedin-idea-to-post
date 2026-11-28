@@ -3,6 +3,7 @@ from __future__ import annotations
 from nicegui import ui
 
 from linkedin_idea_to_post.app_context import AppContext
+from linkedin_idea_to_post.domain.query import PostSortField
 from linkedin_idea_to_post.ui.gui import components, layout, primitives
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.posts_state import (
@@ -16,11 +17,9 @@ _INITIAL_LOAD_DELAY_SEC = 0.05
 
 def build_posts_tab(ctx: AppContext) -> None:
     state = PostsState(limit=ctx.config.storage.post_get_all_page_size)
-    page_size_input: ui.number | None = None
 
     async def load_page() -> None:
-        if page_size_input is not None:
-            state.set_limit(page_size_input.value)
+        state.set_limit(page_size_input.value)
         state.search_term = search_input.value or ""
 
         posts = await run_blocking(
@@ -45,6 +44,10 @@ def build_posts_tab(ctx: AppContext) -> None:
         state.reset_page()
         await load_page()
 
+    async def on_sort(field: PostSortField) -> None:
+        state.toggle_sort(field)
+        await load_page()
+
     async def on_prev() -> None:
         if state.prev_page():
             await load_page()
@@ -53,18 +56,6 @@ def build_posts_tab(ctx: AppContext) -> None:
         state.next_page()
         await load_page()
 
-    def _build_rows_filter() -> None:
-        nonlocal page_size_input
-        page_size_input = primitives.number_input(
-            "Rows",
-            value=state.limit,
-            min_val=MIN_PAGE_SIZE,
-            max_val=MAX_PAGE_SIZE,
-            step=1,
-            width="xs",
-        )
-        page_size_input.on_value_change(lambda _: on_filter_or_search())
-
     with layout.page_container(), layout.panel_card(size="fill"):
         with primitives.row(wrap=True, gap="sm", shrink=True, align="center"):
             search_input = primitives.text_input(
@@ -72,21 +63,33 @@ def build_posts_tab(ctx: AppContext) -> None:
                 placeholder="Keywords or #tags...",
                 grow=True,
             )
-            components.PostFilterMenuButton(
-                values=state.filters,
-                on_change=on_filter_or_search,
-                extra_builder=_build_rows_filter,
-            )
 
-        ui.separator()
+        components.PostTableHeader(
+            filters=state.filters,
+            get_sort=lambda: (state.sort_by, state.sort_direction),
+            on_sort=on_sort,
+            on_filter=on_filter_or_search,
+        )
         list_container = primitives.column(scroll=True)
         ui.separator()
 
-        with primitives.row(justify="between", shrink=True):
+        with primitives.row(justify="between", shrink=True, align="center"):
             count_label = primitives.text("0 post(s)", tone="muted")
-            page_label, prev_btn, next_btn = components.pagination_bar(
-                f"Page {state.page}", on_prev, on_next
-            )
+            with primitives.row(
+                full_width=False, shrink=True, gap="sm", align="center"
+            ):
+                page_size_input = primitives.number_input(
+                    "Rows",
+                    value=state.limit,
+                    min_val=MIN_PAGE_SIZE,
+                    max_val=MAX_PAGE_SIZE,
+                    step=1,
+                    width="xs",
+                )
+                page_label, prev_btn, next_btn = components.pagination_bar(
+                    f"Page {state.page}", on_prev, on_next
+                )
 
+    page_size_input.on_value_change(lambda _: on_filter_or_search())
     search_input.on_value_change(lambda _: on_filter_or_search())
     ui.timer(_INITIAL_LOAD_DELAY_SEC, load_page, once=True)
