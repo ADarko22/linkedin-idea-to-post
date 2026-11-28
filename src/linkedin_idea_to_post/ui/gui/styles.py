@@ -80,6 +80,10 @@ body {
 .q-separator {
   flex-shrink: 0 !important;
 }
+.q-scrollarea__content {
+  width: 100% !important;
+  min-width: 0 !important;
+}
 
 .li2p-header {
   background: var(--li2p-surface) !important;
@@ -184,6 +188,14 @@ body {
   font-weight: 300;
   color: var(--li2p-text-muted);
 }
+.li2p-text-date {
+  font-family: var(--li2p-font-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--li2p-text-secondary);
+  white-space: nowrap;
+}
 .li2p-pill {
   font-size: 11px;
   font-weight: 400;
@@ -193,6 +205,15 @@ body {
   background: var(--li2p-surface-subtle);
   color: var(--li2p-text-muted);
   white-space: nowrap;
+}
+.li2p-pill-words {
+  font-family: var(--li2p-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--li2p-text);
+  border-color: var(--li2p-border-strong);
+  background: var(--li2p-surface-subtle);
 }
 .li2p-pill-published {
   color: #4D8278;
@@ -423,6 +444,7 @@ class LayoutClass:
     TEXT_BODY = "li2p-text-body"
     TEXT_MUTED = "li2p-text-muted"
     TEXT_MONO = "li2p-text-mono"
+    TEXT_DATE = "li2p-text-date"
     TEXT_TAGS = "text-[12px] text-primary whitespace-normal break-words"
     TEXT_ERROR = "text-[12px] text-negative"
     TEXT_EMPTY = "li2p-text-muted text-center w-full py-8"
@@ -469,7 +491,15 @@ class LayoutClass:
     CLUSTER_LABEL = "li2p-cluster-label"
     ACCENT_MANUAL = "li2p-accent-manual"
     ACCENT_SUGGESTED = "li2p-accent-suggested"
-    FILTER_MENU_CARD = "li2p-surface w-72 p-3 gap-2.5"
+    FILTER_MENU_CARD = "li2p-surface w-80 max-w-[92vw] p-3.5 gap-3"
+    FILTER_SECTION_LABEL = (
+        "text-[11px] font-semibold uppercase tracking-wider text-grey-6"
+    )
+    FILTER_CHECKBOX_GROUP = "w-full flex flex-wrap gap-x-3 gap-y-1"
+    FILTER_DATE_GRID = "w-full grid grid-cols-2 gap-2"
+    POST_COL_WORDS = "w-14 flex justify-end shrink-0"
+    POST_COL_DATE = "w-24 flex justify-end shrink-0"
+    POST_COL_STATUS = "w-28 flex justify-end shrink-0"
     NUMBER_WIDTHS: dict[str, str] = {
         "xs": "w-24 shrink-0",
         "sm": "w-28 shrink-0",

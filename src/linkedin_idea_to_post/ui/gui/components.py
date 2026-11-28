@@ -53,9 +53,12 @@ def post_summary_card(post: Post, on_select: Callable[[Post], Any]) -> ui.card:
     with card, primitives.row(justify="between", no_wrap=True, gap="md"):
         primitives.text(post_short_preview(post), tone="preview", grow=True)
         with primitives.row(full_width=False, shrink=True, gap="sm", no_wrap=True):
-            primitives.text(format_word_count(post), tone="mono", shrink=True)
-            primitives.text(format_short_date(post), tone="mono", shrink=True)
-            post_pill(post)
+            with primitives.post_cell("words"):
+                primitives.pill(format_word_count(post), tone="words")
+            with primitives.post_cell("date"):
+                primitives.text(format_short_date(post), tone="date", shrink=True)
+            with primitives.post_cell("status"):
+                post_pill(post)
     return card
 
 
@@ -564,6 +567,17 @@ class ManagedPostModal:
         self.modal.open(post, render_footer=_render_footer)
 
 
+_ORIGIN_LABELS: dict[PostOrigin, str] = {
+    PostOrigin.HUMAN: "Human",
+    PostOrigin.AI_DRAFT: "AI Draft",
+    PostOrigin.AI_EDIT: "AI Edit",
+}
+_STATUS_LABELS: dict[PostStatus, str] = {
+    PostStatus.PUBLISHED: "Published",
+    PostStatus.DRAFT: "Draft",
+}
+
+
 class PostFilterMenuButton:
     def __init__(
         self,
@@ -582,39 +596,39 @@ class PostFilterMenuButton:
             tooltip="Filters",
         )
 
-        with self.button, layout.filter_menu():
+        with self.button, layout.filter_menu() as menu:
             primitives.heading("Filters", level=2)
 
-            origin_select = primitives.select_input(
-                options=[o.value for o in PostOrigin],
-                label="Origin",
-                value=[o.value for o in values.origins],
-                multiple=True,
-                use_chips=True,
-                clearable=True,
-                width="auto",
-                compact=True,
-            )
-            status_select = primitives.select_input(
-                options=[s.value for s in PostStatus],
-                label="Status",
-                value=[s.value for s in values.statuses],
-                multiple=True,
-                use_chips=True,
-                clearable=True,
-                width="auto",
-                compact=True,
-            )
-            date_from_input = primitives.date_input(
-                label="From",
-                value=values.date_from,
-                clearable=True,
-            )
-            date_to_input = primitives.date_input(
-                label="To",
-                value=values.date_to,
-                clearable=True,
-            )
+            origin_boxes: dict[PostOrigin, ui.checkbox] = {}
+            primitives.filter_section_label("Origin")
+            with primitives.filter_checkbox_group():
+                for origin in PostOrigin:
+                    origin_boxes[origin] = primitives.checkbox(
+                        _ORIGIN_LABELS.get(origin, origin.value),
+                        value=origin in values.origins,
+                    )
+
+            status_boxes: dict[PostStatus, ui.checkbox] = {}
+            primitives.filter_section_label("Status")
+            with primitives.filter_checkbox_group():
+                for status in PostStatus:
+                    status_boxes[status] = primitives.checkbox(
+                        _STATUS_LABELS.get(status, status.value),
+                        value=status in values.statuses,
+                    )
+
+            primitives.filter_section_label("Created Date")
+            with primitives.filter_date_grid():
+                date_from_input = primitives.date_input(
+                    label="From",
+                    value=values.date_from,
+                    clearable=True,
+                )
+                date_to_input = primitives.date_input(
+                    label="To",
+                    value=values.date_to,
+                    clearable=True,
+                )
 
             if extra_builder is not None:
                 extra_builder()
@@ -623,16 +637,22 @@ class PostFilterMenuButton:
                 self._refresh_indicator()
                 await self._on_change()
 
-            async def _on_origin_change(e: Any) -> None:
+            async def _on_origin_toggle(origin: PostOrigin, checked: bool) -> None:
                 if self._syncing:
                     return
-                self._values.origins = [PostOrigin(v) for v in (e.value or [])]
+                if checked and origin not in self._values.origins:
+                    self._values.origins.append(origin)
+                elif not checked and origin in self._values.origins:
+                    self._values.origins.remove(origin)
                 await _notify_change()
 
-            async def _on_status_change(e: Any) -> None:
+            async def _on_status_toggle(status: PostStatus, checked: bool) -> None:
                 if self._syncing:
                     return
-                self._values.statuses = [PostStatus(v) for v in (e.value or [])]
+                if checked and status not in self._values.statuses:
+                    self._values.statuses.append(status)
+                elif not checked and status in self._values.statuses:
+                    self._values.statuses.remove(status)
                 await _notify_change()
 
             async def _on_date_from_change(e: Any) -> None:
@@ -654,25 +674,39 @@ class PostFilterMenuButton:
                     self._values.statuses = []
                     self._values.date_from = ""
                     self._values.date_to = ""
-                    origin_select.set_value([])
-                    status_select.set_value([])
+                    for box in origin_boxes.values():
+                        box.set_value(False)
+                    for box in status_boxes.values():
+                        box.set_value(False)
                     date_from_input.set_value("")
                     date_to_input.set_value("")
                 finally:
                     self._syncing = False
                 await _notify_change()
 
-            origin_select.on_value_change(_on_origin_change)
-            status_select.on_value_change(_on_status_change)
+            for orig, box in origin_boxes.items():
+                box.on_value_change(
+                    lambda e, o=orig: _on_origin_toggle(o, bool(e.value))
+                )
+            for stat, box in status_boxes.items():
+                box.on_value_change(
+                    lambda e, s=stat: _on_status_toggle(s, bool(e.value))
+                )
             date_from_input.on_value_change(_on_date_from_change)
             date_to_input.on_value_change(_on_date_to_change)
 
-            with primitives.row(justify="end"):
+            with primitives.row(justify="between"):
                 primitives.button(
-                    "Clear Filters",
+                    "Clear",
                     variant="flat",
                     size="sm",
                     on_click=_clear_all,
+                )
+                primitives.button(
+                    "Done",
+                    variant="flat",
+                    size="sm",
+                    on_click=menu.close,
                 )
 
     def _refresh_indicator(self) -> None:

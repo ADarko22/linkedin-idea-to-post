@@ -15,6 +15,7 @@ TextTone = Literal[
     "body",
     "muted",
     "mono",
+    "date",
     "tags",
     "error",
     "empty",
@@ -23,7 +24,7 @@ TextTone = Literal[
     "preview_wrap",
 ]
 ButtonVariant = Literal["primary", "secondary", "positive", "outline", "flat", "danger"]
-PillTone = Literal["neutral", "published", "draft"]
+PillTone = Literal["neutral", "published", "draft", "words"]
 
 _JUSTIFY_MAP: dict[Justify, str] = {
     "start": "justify-start",
@@ -39,6 +40,7 @@ _TONE_MAP: dict[TextTone, str] = {
     "body": LayoutClass.TEXT_BODY,
     "muted": LayoutClass.TEXT_MUTED,
     "mono": LayoutClass.TEXT_MONO,
+    "date": LayoutClass.TEXT_DATE,
     "tags": LayoutClass.TEXT_TAGS,
     "error": LayoutClass.TEXT_ERROR,
     "empty": LayoutClass.TEXT_EMPTY,
@@ -50,6 +52,7 @@ _PILL_MAP: dict[PillTone, str] = {
     "neutral": "li2p-pill",
     "published": "li2p-pill li2p-pill-published",
     "draft": "li2p-pill li2p-pill-draft",
+    "words": "li2p-pill li2p-pill-words",
 }
 
 
@@ -273,7 +276,7 @@ def date_input(
     clear_prop = " clearable" if clearable else ""
     return (
         ui.input(label=label or None, value=value)
-        .props(f"{Props.OUTLINED_DENSE} type=date{clear_prop}")
+        .props(f"{Props.OUTLINED_DENSE} stack-label type=date{clear_prop}")
         .classes("w-full")
     )
 
@@ -368,11 +371,34 @@ def csv_upload(label: str = "Choose Shares.csv") -> ui.upload:
     )
 
 
-def checkbox(*, value: bool = False, compact: bool = False) -> ui.checkbox:
-    cb = ui.checkbox(value=value).props("dense")
+def checkbox(
+    text: str = "", *, value: bool = False, compact: bool = False
+) -> ui.checkbox:
+    cb = ui.checkbox(text=text, value=value).props("dense")
     if compact:
         cb.classes(LayoutClass.CHECKBOX_COMPACT)
     return cb
+
+
+def filter_section_label(value: str) -> ui.label:
+    return ui.label(value).classes(LayoutClass.FILTER_SECTION_LABEL)
+
+
+def filter_checkbox_group() -> ui.element:
+    return ui.element("div").classes(LayoutClass.FILTER_CHECKBOX_GROUP)
+
+
+def filter_date_grid() -> ui.element:
+    return ui.element("div").classes(LayoutClass.FILTER_DATE_GRID)
+
+
+def post_cell(col: Literal["words", "date", "status"]) -> ui.element:
+    cls_map = {
+        "words": LayoutClass.POST_COL_WORDS,
+        "date": LayoutClass.POST_COL_DATE,
+        "status": LayoutClass.POST_COL_STATUS,
+    }
+    return ui.element("div").classes(cls_map[col])
 
 
 def expansion(*, grow: bool = False) -> ui.expansion:
