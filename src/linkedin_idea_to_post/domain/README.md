@@ -36,16 +36,25 @@ LinkedIn post draft.
 |-----------------------------------------|-------------------------------------------------------|
 | `write(request: DraftRequest) -> Draft` | Generates a LinkedIn post draft from the user's idea. |
 
-### 3. [storage.py](storage.py)
+### 3. [query.py](query.py) & [insights.py](insights.py)
 
-Defines the `PostStorage` protocol for CRUD operations on `Post` objects.
+Defines standardized query filters, sorting primitives, and extensible topic clustering models:
 
-| Method                  | Input                                                                            | Output         | Description                                                                    |
-|-------------------------|----------------------------------------------------------------------------------|----------------|--------------------------------------------------------------------------------|
-| `save(post)`            | `Post`                                                                           | `None`         | Saves a post to the SQLite database.                                           |
-| `delete(post_id)`       | `UUID`                                                                           | `None`         | Deletes the post by ID.                                                        |
-| `get(post_id)`          | `UUID`                                                                           | `Post \| None` | Retrieves a post by ID, or returns `None` if it is not found.                  |
-| `get_all(PostGetQuery)` | `PostGetQuery`, specifying status and origin filters, page size, and page number | `list[Post]`   | Retrieves posts from newest to oldest, with optional filtering and pagination. |
+- **`MatchMode` (`or` | `and`)** and **`MultiValueFilter[T]`**: Generic multi-value filter reusable across hashtags and future multi-value attributes.
+- **`SortDirection` (`asc` | `desc`)**, **`PostSortField`**, **`ClusterSortField`**: Standardized sorting across storage and analytics queries.
+- **`ClusterMode` (`hashtag` | `semantic` | `full_text` | `hybrid`)**, **`TopicCluster`**, **`ClusterQuery`**: Extensible offline analytics models for grouping posts into navigable topic clusters.
+
+### 4. [storage.py](storage.py)
+
+Defines the `PostStorage` protocol for CRUD and analytics operations on `Post` objects.
+
+| Method                              | Input                                                                                       | Output               | Description                                                                        |
+|-------------------------------------|---------------------------------------------------------------------------------------------|----------------------|------------------------------------------------------------------------------------|
+| `save(post)`                        | `Post`                                                                                      | `None`               | Saves a post to the SQLite database.                                               |
+| `delete(post_id)`                   | `UUID`                                                                                      | `None`               | Deletes the post by ID.                                                            |
+| `get(post_id)`                      | `UUID`                                                                                      | `Post \| None`       | Retrieves a post by ID, or returns `None` if it is not found.                      |
+| `get_all(PostGetQuery)`             | `PostGetQuery`, specifying status, origin, hashtag filters, sorting, and pagination         | `list[Post]`         | Retrieves posts with optional filtering, sorting (`asc`/`desc`), and pagination.   |
+| `get_hashtag_clusters(ClusterQuery)`| `ClusterQuery`, specifying hashtag filter, sort field/direction, and pagination             | `list[TopicCluster]` | Groups posts by hashtag into paginated `TopicCluster` counts.                      |
 
 Defines the `PostEmbeddingStorage` protocol for CRUD operations on `PostEmbedding` objects.
 

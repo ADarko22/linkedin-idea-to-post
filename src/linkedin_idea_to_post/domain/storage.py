@@ -9,6 +9,11 @@ from linkedin_idea_to_post.domain.post import (
     PostOrigin,
     PostStatus,
 )
+from linkedin_idea_to_post.domain.query import (
+    MultiValueFilter,
+    PostSortField,
+    SortDirection,
+)
 
 DEFAULT_PAGE_SIZE = 50
 
@@ -16,6 +21,9 @@ DEFAULT_PAGE_SIZE = 50
 class PostGetQuery(BaseModel):
     origins: list[PostOrigin] = Field(default_factory=list)
     statuses: list[PostStatus] = Field(default_factory=list)
+    hashtags: MultiValueFilter[str] = Field(default_factory=MultiValueFilter)
+    sort_by: PostSortField = PostSortField.CREATED_AT
+    sort_direction: SortDirection = SortDirection.DESC
     limit: int = DEFAULT_PAGE_SIZE
     page: int = 1
 
