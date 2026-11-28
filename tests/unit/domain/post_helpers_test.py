@@ -5,6 +5,10 @@ from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus, count_word
 from linkedin_idea_to_post.domain.post_helpers import (
     extract_hashtags,
     post_from_draft,
+    sanitize_body,
+    to_unicode_bold,
+    to_unicode_italic,
+    toggle_unicode_style,
 )
 
 
@@ -65,3 +69,34 @@ def test_post_from_draft_computes_word_count_and_respects_override() -> None:
     assert edited.origin == PostOrigin.AI_DRAFT
     assert edited.word_count == 3
     assert edited.hashtags == set()
+
+
+def test_sanitize_body_normalizes_unicode_and_strips_quotes() -> None:
+    assert sanitize_body("") == ""
+    assert sanitize_body(" 1. 𝘾𝙤𝙢𝙥𝙡𝙚𝙭𝙞𝙩𝙮") == "1. Complexity"
+    assert (
+        sanitize_body('""📖 𝙪𝙣𝙞𝙣𝙩𝙚𝙣𝙙𝙚𝙙 𝙘𝙤𝙣𝙨𝙚𝙦𝙪𝙚𝙣𝙘𝙚𝙨""\n\n  "Next line"  ')
+        == "📖 unintended consequences\nNext line"
+    )
+
+
+def test_unicode_bold_italic_and_toggle() -> None:
+    bold = to_unicode_bold("Hello 2026 📖")
+    assert bold == "𝗛𝗲𝗹𝗹𝗼 𝟮𝟬𝟮𝟲 📖"
+    assert sanitize_body(bold) == "Hello 2026 📖"
+
+    italic = to_unicode_italic("Hello!")
+    assert italic == "𝘏𝘦𝘭𝘭𝘰!"
+    assert sanitize_body(italic) == "Hello!"
+
+    # Toggling twice restores plain ASCII
+    assert toggle_unicode_style("Hello", "bold") == "𝗛𝗲𝗹𝗹𝗼"
+    assert toggle_unicode_style("𝗛𝗲𝗹𝗹𝗼", "bold") == "Hello"
+    assert toggle_unicode_style("Hello", "italic") == "𝘏𝘦𝘭𝘭𝘰"
+    assert toggle_unicode_style("𝘏𝘦𝘭𝘭𝘰", "italic") == "Hello"
+    # Switching italic -> bold works cleanly
+    assert toggle_unicode_style("𝘏𝘦𝘭𝘭𝘰", "bold") == "𝗛𝗲𝗹𝗹𝗼"
+
+
+def test_extract_hashtags_handles_unicode_styled_tags() -> None:
+    assert extract_hashtags("Check #𝗽𝘆𝘁𝗵𝗼𝗻 and #𝘈𝘐!") == {"python", "ai"}

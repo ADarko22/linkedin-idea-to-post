@@ -11,7 +11,7 @@ Defines the `Post` class, representing a LinkedIn post.
 
 | Attribute      | Description                                                                              |
 |----------------|------------------------------------------------------------------------------------------|
-| **body**       | The post's textual content.                                                              |
+| **body**       | The post's formatted textual content (preserving LinkedIn-native Unicode styling, emojis, and links). |
 | **word_count** | Number of whitespace-delimited words in `body` (computed automatically if omitted).      |
 | **hashtags**   | The hashtags contained in the post.                                                      |
 | **Metadata**   | Additional information associated with the post, such as timestamps, origin, and status. |
