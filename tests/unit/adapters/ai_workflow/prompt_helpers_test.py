@@ -86,3 +86,35 @@ Content:
 {post2.body.strip()}
 </reference>"""
     assert format_knowledge_examples(request) == expected_formatted_knowledge
+
+
+def test_format_examples_preserves_unicode_formatting(post_factory) -> None:
+    formatted_body = "🚀 𝗛𝗼𝗼𝗸\n\nSome 𝘪𝘵𝘢𝘭𝘪𝘤 insight."
+    post = post_factory(body=formatted_body)
+    request = DraftRequest(
+        idea="test",
+        context=DraftContext(
+            relevant_posts={post.id: post},
+            voice_selections=[
+                VoiceSelection(post_id=post.id, tuning=VoiceTuning.MATCH_STYLE)
+            ],
+        ),
+    )
+    assert formatted_body in format_voice_examples(request)
+
+
+def test_tasks_yaml_specifies_linkedin_native_unicode_formatting() -> None:
+    from pathlib import Path
+
+    tasks_path = (
+        Path(__file__).resolve().parents[4]
+        / "src"
+        / "linkedin_idea_to_post"
+        / "adapters"
+        / "ai_workflow"
+        / "config"
+        / "tasks.yaml"
+    )
+    content = tasks_path.read_text(encoding="utf-8")
+    assert "Unicode" in content
+    assert "NEVER use Markdown" in content

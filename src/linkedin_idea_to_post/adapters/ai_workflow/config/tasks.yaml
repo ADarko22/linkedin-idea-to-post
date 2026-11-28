@@ -45,14 +45,18 @@ write_post:
     
     - Target length: approximately {target_word_count} words.
     
-    - Keep emoji usage minimal and intentional.
+    - Use LinkedIn-native plain-text formatting only: NEVER use Markdown syntax such as `**bold**`, `*italic*`, `# headings`, or `[label](url)` links.
+    
+    - For emphasis, use Unicode Mathematical Sans-Serif Bold (e.g., 𝗔-𝗭, 𝗮-𝘇) or Italic (e.g., 𝘈-𝘡, 𝘢-𝘻) sparingly on hooks, section headers, or key takeaways.
+    
+    - Use clean single blank lines between short paragraphs for scannability, include raw URLs directly if referencing links, and keep emoji usage minimal and intentional.
     
     - Place all relevant hashtags together on the very last line of the post.
     
     - Output only the final post text ready for publishing—no introductory remarks, commentary, or markdown code fences.
 
   expected_output: >
-    A publication-ready LinkedIn post of roughly {target_word_count} words that captures the core idea, 
-    applies each voice example's tuning rule, honors each knowledge post's stance, uses minimal emojis, 
-    and ends with hashtags on the final line.
+    A publication-ready LinkedIn post of roughly {target_word_count} words using LinkedIn-native Unicode formatting (no Markdown),
+    capturing the core idea, applying each voice example's tuning rule, honoring each knowledge post's stance, using minimal emojis,
+    and ending with hashtags on the final line.
   agent: writer
