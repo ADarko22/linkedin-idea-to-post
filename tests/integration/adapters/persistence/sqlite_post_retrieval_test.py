@@ -136,6 +136,22 @@ def test_delete_trigger_removes_document_from_index(
     )
 
 
+def test_full_text_search_matches_unicode_formatted_post_via_sanitized_body(
+    post_factory, in_memory_post_storage, in_memory_post_retriever
+) -> None:
+    post = post_factory(
+        body="🚀 𝗞𝗮𝗳𝗸𝗮 𝗦𝘁𝗿𝗲𝗮𝗺𝘀\n\nBuilding 𝘳𝘦𝘴𝘪𝘭𝘪𝘦𝘯𝘵 pipelines.",
+        hashtags={"kafka"},
+    )
+    in_memory_post_storage.save(post)
+
+    scored_posts = in_memory_post_retriever.full_text_search(
+        FullTextPostSearchQuery(search_text="Kafka resilient")
+    )
+    assert len(scored_posts) == 1
+    assert scored_posts[0].post == post
+
+
 # --- Semantic Search Retrieval & Ranking Behavior ---
 
 

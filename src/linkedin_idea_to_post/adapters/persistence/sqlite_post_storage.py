@@ -5,17 +5,19 @@ from linkedin_idea_to_post.adapters.persistence.sql_builders import (
     build_get_all_posts_sql,
 )
 from linkedin_idea_to_post.domain.post import Post
+from linkedin_idea_to_post.domain.post_helpers import sanitize_body
 from linkedin_idea_to_post.domain.storage import (
     PostGetQuery,
     PostStorage,
 )
 
 _UPSERT_POST = """
-    INSERT INTO posts (id, doc)
-    VALUES (?, ?)
+    INSERT INTO posts (id, doc, sanitized_body)
+    VALUES (?, ?, ?)
     ON CONFLICT (id) DO UPDATE SET
         id = excluded.id,
-        doc = excluded.doc
+        doc = excluded.doc,
+        sanitized_body = excluded.sanitized_body
     """
 
 _DELETE_POST = """
@@ -35,7 +37,8 @@ class SqlitePostStorage(PostStorage):
     def save(self, post: Post) -> None:
         """Executes the upsert statement without committing; caller/UnitOfWork owns transaction boundaries."""
         json_post = post.model_dump_json()
-        parameters = (str(post.id), json_post)
+        sanitized = sanitize_body(post.body)
+        parameters = (str(post.id), json_post, sanitized)
         self._db_connection.execute(_UPSERT_POST, parameters)
 
     def delete(self, post_id: UUID) -> None:

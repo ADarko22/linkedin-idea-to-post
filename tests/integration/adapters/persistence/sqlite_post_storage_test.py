@@ -223,3 +223,62 @@ def test_word_count_is_persisted_and_backfilled_for_legacy_rows(
     assert legacy_loaded is not None
     assert legacy_loaded.word_count == len(sample_post.body.split())
     conn.close()
+
+
+def test_sanitized_body_is_persisted_outside_doc_and_migrated_for_legacy_db(
+    tmp_path: Path, post_factory
+) -> None:
+    import json
+    import sqlite3
+
+    formatted_post = post_factory(
+        body="🚀 𝗞𝗮𝗳𝗸𝗮 𝗦𝘁𝗿𝗲𝗮𝗺𝘀\n\nBuilding 𝘳𝘦𝘴𝘪𝘭𝘪𝘦𝘯𝘵 pipelines",
+        hashtags={"kafka"},
+    )
+
+    # 1. Fresh DB persists sanitized_body outside doc
+    db_path = tmp_path / "fresh.db"
+    conn = create_sqlite_connection(PersistenceSettings(db_path=db_path))
+    storage = SqlitePostStorage(conn)
+    storage.save(formatted_post)
+
+    row = conn.execute(
+        "SELECT doc, sanitized_body FROM posts WHERE id = ?",
+        (str(formatted_post.id),),
+    ).fetchone()
+    assert row is not None
+    doc_dict = json.loads(row["doc"])
+    assert "sanitized_body" not in doc_dict
+    assert doc_dict["body"] == formatted_post.body
+    assert row["sanitized_body"] == "🚀 Kafka Streams\nBuilding resilient pipelines"
+    conn.close()
+
+    # 2. Legacy DB without sanitized_body column is migrated & FTS5 backfilled
+    legacy_path = tmp_path / "legacy.db"
+    legacy_conn = sqlite3.connect(legacy_path)
+    legacy_conn.executescript(
+        """
+        CREATE TABLE posts (id TEXT PRIMARY KEY, doc TEXT NOT NULL);
+        CREATE VIRTUAL TABLE posts_fts USING fts5(body, hashtags, content='', content_rowid='rowid');
+        """
+    )
+    legacy_conn.execute(
+        "INSERT INTO posts (id, doc) VALUES (?, ?)",
+        (str(formatted_post.id), formatted_post.model_dump_json()),
+    )
+    legacy_conn.commit()
+    legacy_conn.close()
+
+    migrated_conn = create_sqlite_connection(PersistenceSettings(db_path=legacy_path))
+    migrated_row = migrated_conn.execute(
+        "SELECT sanitized_body FROM posts WHERE id = ?",
+        (str(formatted_post.id),),
+    ).fetchone()
+    assert migrated_row["sanitized_body"] == (
+        "🚀 Kafka Streams\nBuilding resilient pipelines"
+    )
+    fts_hits = migrated_conn.execute(
+        "SELECT rowid FROM posts_fts WHERE posts_fts MATCH '\"kafka\"'"
+    ).fetchall()
+    assert len(fts_hits) == 1
+    migrated_conn.close()

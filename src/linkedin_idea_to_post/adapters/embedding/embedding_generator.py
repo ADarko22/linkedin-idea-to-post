@@ -8,6 +8,7 @@ from sentence_transformers import SentenceTransformer
 from linkedin_idea_to_post.config import EmbeddingSettings
 from linkedin_idea_to_post.domain.embedding import EmbeddingGenerator, TextEmbedding
 from linkedin_idea_to_post.domain.post import Post, PostEmbedding
+from linkedin_idea_to_post.domain.post_helpers import sanitize_body
 
 
 def _retrieve_embedding_model(embedding_settings: EmbeddingSettings) -> str | Path:
@@ -45,8 +46,10 @@ class PyTorchEmbeddingGenerator(EmbeddingGenerator):
         self._timestamp_provider = timestamp_provider
 
     def generate(self, post: Post) -> PostEmbedding:
-        # embedding only post body
-        embeddings = self._sentence_transformer.encode(post.body, convert_to_numpy=True)
+        # Embed NFKD-sanitized body so Unicode styling does not degrade semantic vectors
+        embeddings = self._sentence_transformer.encode(
+            sanitize_body(post.body), convert_to_numpy=True
+        )
         embedding_vector = np.asarray(embeddings, dtype=np.float32).tolist()
         now = self._timestamp_provider()
         return PostEmbedding(
