@@ -289,6 +289,17 @@ body.body--dark .li2p-btn-soft-positive {
 .li2p-link:hover {
   opacity: 0.8;
 }
+.li2p-select-compact .q-field__control,
+.li2p-select-compact .q-field__marginal {
+  min-height: 28px !important;
+  height: 28px !important;
+}
+.li2p-select-compact .q-field__native {
+  min-height: 28px !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  font-size: 12px !important;
+}
 """
 
 
@@ -380,8 +391,10 @@ class LayoutClass:
         "md": "gap-2.5",
         "lg": "gap-3.5",
     }
+    SELECT_COMPACT = "li2p-select-compact"
     SELECT_WIDTHS: dict[str, str] = {
         "auto": "",
+        "xs": "w-28 shrink-0",
         "sm": "w-32 shrink-0",
         "md": "w-40 shrink-0",
         "col": "min-w-36 col",

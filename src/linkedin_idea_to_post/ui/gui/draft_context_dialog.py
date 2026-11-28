@@ -149,8 +149,11 @@ class DraftContextDialog:
                     sel = primitives.select_input(
                         opts,
                         value=val,
-                        label="Tuning" if item_role == "voice" else "Stance",
-                        width="md",
+                        width="sm",
+                        compact=True,
+                        tooltip="Voice tuning"
+                        if item_role == "voice"
+                        else "Knowledge stance",
                     )
 
                     def _on_enum_change(
@@ -171,10 +174,11 @@ class DraftContextDialog:
                         on_click=lambda _, t=target: self._on_remove_item(t),
                     )
 
-                components.expandable_post_card(
+                components.context_post_card(
                     item.post,
                     selected=item.selected,
                     on_toggle=_toggle,
+                    on_preview=self._open_context_reader,
                     badge_text="Added" if manual else "Suggested",
                     accent="manual" if manual else "suggested",
                     trailing_controls=_trailing,
@@ -192,6 +196,12 @@ class DraftContextDialog:
     def _add_and_close_reader(self, post: Post, role: Role) -> None:
         self._add_manual(post, role)
         self._reader.close()
+
+    def _open_context_reader(self, post: Post) -> None:
+        def _render_footer(_: Post) -> None:
+            primitives.button("Close", variant="flat", on_click=self._reader.close)
+
+        self._reader.open(post, render_footer=_render_footer)
 
     def _open_reader(self, post: Post) -> None:
         def _render_footer(target: Post) -> None:

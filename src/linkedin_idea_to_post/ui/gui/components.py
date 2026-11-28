@@ -54,6 +54,40 @@ def post_summary_card(post: Post, on_select: Callable[[Post], Any]) -> ui.card:
     return card
 
 
+def context_post_card(
+    post: Post,
+    *,
+    selected: bool = False,
+    on_toggle: Callable[[bool, ui.checkbox], Any] | None = None,
+    on_preview: Callable[[Post], Any],
+    badge_text: str | None = None,
+    accent: Literal["manual", "suggested"] | None = None,
+    trailing_controls: Callable[[], Any] | None = None,
+) -> tuple[ui.card, ui.checkbox]:
+    card = layout.panel_card(size="compact", accent=accent)
+    with card, primitives.row(justify="between", no_wrap=True, gap="sm"):
+        cb = primitives.checkbox(value=selected, compact=True)
+        if on_toggle is not None:
+            cb.on_value_change(lambda e, box=cb: on_toggle(bool(e.value), box))
+
+        preview = primitives.text(
+            post_short_preview(post),
+            tone="preview",
+            grow=True,
+            clickable=True,
+        )
+        preview.on("click", lambda _, p=post: on_preview(p))
+
+        with primitives.row(full_width=False, shrink=True, gap="xs", no_wrap=True):
+            primitives.text(format_word_count(post), tone="mono", shrink=True)
+            if badge_text:
+                primitives.pill(badge_text)
+            if trailing_controls is not None:
+                trailing_controls()
+
+    return card, cb
+
+
 def expandable_post_card(
     post: Post,
     *,
@@ -320,6 +354,7 @@ class PostReaderModal:
         if self._edit_box is not None:
             self._edit_box.set_visibility(editing)
         self._body_scroll.set_visibility(not editing)
+        self.footer.set_visibility(not editing)
         if editing and post is not None and self._editor is not None:
             self._editor.set_value(post.body)
 

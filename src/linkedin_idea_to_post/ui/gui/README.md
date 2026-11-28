@@ -22,7 +22,7 @@ The `ui/gui` package follows a 4-layer UI architecture plus NiceGUI-free pure-Py
 * `styles.py` — Pure-Python design tokens (CSS variables for light and dark themes, `GLOBAL_CSS`, `Props`, `LayoutClass`). Zero `nicegui` imports.
 * `primitives.py` — Semantic styled NiceGUI widget factories (`row`, `column`, `scroll_box`, `heading`, `text`, `pill`, `button`, `icon_button`, `badge`, `text_input`, `textarea`, `select_input`, `number_input`, `csv_upload`, `checkbox`, `expansion`).
 * `layout.py` — Structural containers and page shells (`app_shell` with fixed `100vh` viewport and light/dark theme toggle, `TabSpec`, `page_container`, `split_workspace`, `panel_card`, `titled_card_panel`, `key_value_card`, `modal_dialog`, `modal_header`, `status_banner`, `warning_expansion`, `search_results_panel`).
-* `components.py` — Reusable data-driven widgets (`PostReaderModal`, `post_pill`, `post_summary_card`, `expandable_post_card`, `search_result_card`, `pagination_bar`, `run_with_disabled`) and formatting helpers.
+* `components.py` — Reusable data-driven widgets (`PostReaderModal`, `post_pill`, `post_summary_card`, `context_post_card`, `expandable_post_card`, `search_result_card`, `pagination_bar`, `run_with_disabled`) and formatting helpers.
 * `*_state.py` (`posts_state.py`, `draft_context_state.py`, `draft_history_state.py`, `import_state.py`, `config_state.py`) — NiceGUI-free state and transition logic covered by unit tests under `tests/unit/ui/gui/`.
 * `*_tab.py` & `draft_context_dialog.py` & `app.py` — Thin declarative NiceGUI views and the top-level shell.
 
@@ -31,7 +31,7 @@ The `ui/gui` package follows a 4-layer UI architecture plus NiceGUI-free pure-Py
 The header navbar uses icon-only tabs with hover labels in the following order:
 
 * **Draft**: Fixed-height 2-column workspace (`Idea` and `Draft`). Enter an idea, search/inspect matching posts (with word count metadata) and curate **Voice** (style/length tuned) and **Knowledge** (stance-annotated) context items via `DraftContextDialog`, generate a draft, apply LinkedIn-native Unicode Bold/Italic formatting to selected text or copy to clipboard via the draft toolbar, and navigate the last `N` drafts (with their saved context restored on selection; configured via `[drafting].draft_history_limit`, default `10`).
-* **Posts**: Reactive filtering (Search, Origin, Status, Rows), concise single-line post rows with word count metadata inside a fixed-height scrollable panel, bottom icon pagination, and post inspection/editing/copying (with clickable links and Unicode Bold/Italic toolbar) via `PostReaderModal`.
+* **Posts**: Reactive filtering (Search, Origin, Status, Rows), concise single-line post rows with word count metadata inside a fixed-height scrollable panel, bottom icon pagination, and post inspection/editing/deleting/copying (with clickable links and Unicode Bold/Italic toolbar) via `PostReaderModal`.
 * **Import**: 2-column workspace for importing historical posts from CSV files into the local archive and viewing import summaries/warnings.
 * **Config**: 2-column workspace for viewing active settings (with secret masking toggle), validating and editing TOML, and **Save** changes to reload `AppContext` live.
 * **Light / Dark Theme**: Toggle between low-contrast pastel light and dark palettes from the header theme button.

@@ -52,10 +52,49 @@ def build_posts_tab(ctx: AppContext) -> None:
 
     reader_modal = components.PostReaderModal(editable=True, on_save=on_save_edit)
 
+    async def on_confirm_delete() -> None:
+        target = state.active_post
+        if target is None:
+            confirm_dialog.close()
+            return
+        await run_blocking(lambda: ctx.post_store_manager.delete_post(target.id))
+        state.active_post = None
+        confirm_dialog.close()
+        reader_modal.close()
+        ui.notify("Post deleted.", type="positive")
+        await load_page()
+
+    with layout.modal_dialog(size="md", blur="blur(3px)") as (confirm_dialog, _):
+        primitives.heading("Delete post?", level=1)
+        primitives.text(
+            "This permanently removes the post and its embedding from your local archive.",
+            tone="muted",
+        )
+        with primitives.row(justify="end", gap="sm"):
+            cancel_del_btn = primitives.button(
+                "Cancel", variant="flat", on_click=confirm_dialog.close
+            )
+            confirm_del_btn = primitives.button(
+                "Delete",
+                icon="delete",
+                variant="outline",
+                color="negative",
+                on_click=lambda: components.run_with_disabled(
+                    [cancel_del_btn, confirm_del_btn], on_confirm_delete
+                ),
+            )
+
     def open_post_dialog(post: Post) -> None:
         state.active_post = post
 
         def render_footer(target: Post) -> None:
+            primitives.button(
+                "Delete",
+                icon="delete",
+                variant="outline",
+                color="negative",
+                on_click=confirm_dialog.open,
+            )
             if target.status != PostStatus.PUBLISHED:
                 primitives.button(
                     "Edit",

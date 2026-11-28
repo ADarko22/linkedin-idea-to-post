@@ -299,17 +299,28 @@ def select_input(
     multiple: bool = False,
     use_chips: bool = False,
     width: str = "auto",
+    compact: bool = False,
+    tooltip: str | None = None,
 ) -> ui.select:
     props = [Props.OUTLINED_DENSE]
     if use_chips:
         props.append("use-chips")
+    if compact:
+        props.append("options-dense")
     sel = ui.select(
         options=options, value=value, multiple=multiple, label=label or None
     )
     sel.props(" ".join(props))
-    cls = LayoutClass.SELECT_WIDTHS.get(width, "")
-    if cls:
-        sel.classes(cls)
+    classes: list[str] = []
+    width_cls = LayoutClass.SELECT_WIDTHS.get(width, "")
+    if width_cls:
+        classes.append(width_cls)
+    if compact:
+        classes.append(LayoutClass.SELECT_COMPACT)
+    if classes:
+        sel.classes(" ".join(classes))
+    if tooltip:
+        sel.tooltip(tooltip)
     return sel
 
 
