@@ -206,6 +206,7 @@ def build_get_all_posts_sql(query: PostGetQuery) -> tuple[str, list[Any]]:
 
 
 def build_hashtag_clusters_sql(query: ClusterQuery) -> tuple[str, list[Any]]:
+    # todo handle other cluster mode and remove this if
     if query.mode != ClusterMode.HASHTAG:
         raise ValueError(f"Unsupported cluster mode for SQL builder: {query.mode}")
     if query.limit < 1 or query.page < 1:

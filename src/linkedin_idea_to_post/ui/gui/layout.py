@@ -185,7 +185,7 @@ def status_banner() -> tuple[ui.row, ui.label]:
 
 @contextmanager
 def filter_menu(*, size: Literal["sm", "md"] = "md") -> Generator[ui.menu, None, None]:
-    menu = ui.menu().props("anchor='bottom right' self='top right'")
+    menu = ui.menu().props("anchor='bottom right' self='top right' fit")
     cls = LayoutClass.FILTER_MENU_SM if size == "sm" else LayoutClass.FILTER_MENU_CARD
     with menu, ui.column().classes(cls):
         yield menu

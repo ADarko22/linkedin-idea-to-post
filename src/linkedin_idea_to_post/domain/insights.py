@@ -18,8 +18,6 @@ DEFAULT_CLUSTER_PAGE_SIZE = 20
 class ClusterMode(StrEnum):
     HASHTAG = "hashtag"
     SEMANTIC = "semantic"
-    FULL_TEXT = "full_text"
-    HYBRID = "hybrid"
 
 
 class TopicCluster(BaseModel):

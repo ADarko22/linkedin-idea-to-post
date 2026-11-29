@@ -598,6 +598,7 @@ class PostFilterMenuButton:
         )
 
         with self.button, layout.filter_menu() as menu:
+            self.menu = menu
             primitives.heading("Filters", level=2)
 
             origin_boxes: dict[PostOrigin, ui.checkbox] = {}
@@ -714,6 +715,9 @@ class PostFilterMenuButton:
         primitives.set_button_color(
             self.button, "primary" if self._values.has_active else "grey-7"
         )
+
+    def set_anchor(self, side: Literal["left", "right"]) -> None:
+        self.menu.props(f'anchor="bottom {side}" self="top {side}"')
 
 
 class PostTableHeader:

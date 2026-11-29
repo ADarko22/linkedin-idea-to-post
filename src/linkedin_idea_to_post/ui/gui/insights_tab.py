@@ -21,8 +21,6 @@ _INITIAL_LOAD_DELAY_SEC = 0.05
 _MODE_OPTIONS: dict[str, str] = {
     ClusterMode.HASHTAG.value: "Hashtags",
     ClusterMode.SEMANTIC.value: "Semantic (soon)",
-    ClusterMode.FULL_TEXT.value: "Full-Text (soon)",
-    ClusterMode.HYBRID.value: "Hybrid (soon)",
 }
 
 
@@ -30,6 +28,7 @@ def _render_clusters(
     container: ui.column,
     clusters: list[TopicCluster],
     selected_hashtags: list[str],
+    match_mode: MatchMode,
     on_select: Callable[[TopicCluster], Any],
 ) -> None:
     container.clear()
@@ -85,6 +84,12 @@ def build_insights_tab(ctx: AppContext) -> None:
     def close_cluster_modal() -> None:
         state.active_cluster = None
         cluster_dialog.close()
+
+    def sync_hashtag_controls_visibility(selected_mode: ClusterMode) -> None:
+        is_hashtag = selected_mode == ClusterMode.HASHTAG
+        hashtag_select.set_visibility(is_hashtag)
+        match_mode_btn.set_visibility(is_hashtag)
+        filter_menu_button.set_anchor("right" if is_hashtag else "left")
 
     async def load_cluster_modal_posts(cluster: TopicCluster) -> None:
         posts = await run_blocking(
@@ -150,6 +155,7 @@ def build_insights_tab(ctx: AppContext) -> None:
             cluster_container,
             clusters,
             state.selected_hashtags,
+            state.match_mode,
             open_cluster_modal,
         )
 
@@ -162,14 +168,12 @@ def build_insights_tab(ctx: AppContext) -> None:
         if syncing_controls:
             return
         selected_mode = ClusterMode(e.value)
+        sync_hashtag_controls_visibility(selected_mode)
+
+        # todo handle other clusters and remove this if
         if selected_mode != ClusterMode.HASHTAG:
             ui.notify("This clustering mode is coming soon.", type="info")
-            syncing_controls = True
-            try:
-                mode_select.set_value(ClusterMode.HASHTAG.value)
-            finally:
-                syncing_controls = False
-            return
+
         state.set_mode(selected_mode)
         await load_clusters()
 
@@ -230,7 +234,7 @@ def build_insights_tab(ctx: AppContext) -> None:
                 use_chips=True,
                 clearable=True,
                 width="grow",
-                compact=True,
+                compact=False,
                 tooltip="Filter by hashtags",
             )
             match_mode_btn = primitives.icon_button(
@@ -239,7 +243,7 @@ def build_insights_tab(ctx: AppContext) -> None:
                 on_click=on_toggle_match_mode,
                 shrink=True,
             )
-            components.PostFilterMenuButton(
+            filter_menu_button = components.PostFilterMenuButton(
                 values=state.filters,
                 on_change=on_filters_changed,
             )
