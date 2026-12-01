@@ -23,7 +23,6 @@ _STOP_WORDS = frozenset(
     "of on or so that the this to was we with yet".split()
 )
 
-
 _POST_SORT_SQL: dict[PostSortField, str] = {
     PostSortField.CREATED_AT: "json_extract(doc, '$.created_at')",
     PostSortField.UPDATED_AT: "json_extract(doc, '$.updated_at')",
@@ -232,9 +231,6 @@ def build_hashtag_clusters_sql(query: ClusterQuery) -> tuple[str, list[Any]]:
             created_to=query.created_to,
             doc_expr="p.doc",
         )
-    _append_hashtag_clauses(
-        clauses, params, hashtags=query.hashtags, id_expr="ph.post_id"
-    )
 
     where_clause = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     offset = (query.page - 1) * query.limit

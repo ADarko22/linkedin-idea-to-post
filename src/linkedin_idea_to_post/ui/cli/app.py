@@ -230,12 +230,6 @@ def list_posts(
 
 @cli.command("insights")
 @click.option(
-    "--hashtag",
-    "-t",
-    multiple=True,
-    help="Filter insights by hashtag (repeatable).",
-)
-@click.option(
     "--sort",
     type=click.Choice(["desc", "asc"], case_sensitive=False),
     default="desc",
@@ -259,7 +253,6 @@ def list_posts(
     help="Page number.",
 )
 def insights(
-    hashtag: tuple[str, ...],
     sort: str,
     limit: int,
     page: int,
@@ -268,7 +261,6 @@ def insights(
     with _app_context() as app:
         clusters = app.post_storage.get_hashtag_clusters(
             ClusterQuery(
-                hashtags=MultiValueFilter(values=list(hashtag)),
                 sort_by=ClusterSortField.COUNT,
                 sort_direction=SortDirection(sort.lower()),
                 limit=limit,

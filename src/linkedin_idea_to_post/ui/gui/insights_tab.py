@@ -11,7 +11,7 @@ from linkedin_idea_to_post.domain.insights import (
     ClusterQuery,
     TopicCluster,
 )
-from linkedin_idea_to_post.domain.query import MatchMode, SortDirection
+from linkedin_idea_to_post.domain.query import SortDirection
 from linkedin_idea_to_post.ui.gui import components, layout, primitives
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.insights_state import InsightsState
@@ -27,8 +27,6 @@ _MODE_OPTIONS: dict[str, str] = {
 def _render_clusters(
     container: ui.column,
     clusters: list[TopicCluster],
-    selected_hashtags: list[str],
-    match_mode: MatchMode,
     on_select: Callable[[TopicCluster], Any],
 ) -> None:
     container.clear()
@@ -41,7 +39,6 @@ def _render_clusters(
         counts = [cluster.count for cluster in clusters]
         min_count = min(counts)
         max_count = max(counts)
-        selected_set = set(selected_hashtags)
         with primitives.cluster_grid():
             for cluster in clusters:
                 components.topic_cluster_card(
@@ -49,7 +46,6 @@ def _render_clusters(
                     size_tier=components.cluster_size_tier(
                         cluster.count, min_count, max_count
                     ),
-                    active=cluster.key in selected_set,
                     on_click=on_select,
                 )
 
@@ -84,12 +80,6 @@ def build_insights_tab(ctx: AppContext) -> None:
     def close_cluster_modal() -> None:
         state.active_cluster = None
         cluster_dialog.close()
-
-    def sync_hashtag_controls_visibility(selected_mode: ClusterMode) -> None:
-        is_hashtag = selected_mode == ClusterMode.HASHTAG
-        hashtag_select.set_visibility(is_hashtag)
-        match_mode_btn.set_visibility(is_hashtag)
-        filter_menu_button.set_anchor("right" if is_hashtag else "left")
 
     async def load_cluster_modal_posts(cluster: TopicCluster) -> None:
         posts = await run_blocking(
@@ -127,20 +117,11 @@ def build_insights_tab(ctx: AppContext) -> None:
 
     async def load_available_hashtags() -> None:
         nonlocal syncing_controls
-        all_clusters = await run_blocking(
+        await run_blocking(
             lambda: ctx.post_storage.get_hashtag_clusters(
                 ClusterQuery(limit=200, page=1)
             )
         )
-        options = [cluster.key for cluster in all_clusters]
-        pruned = state.prune_selected_hashtags(options)
-        syncing_controls = True
-        try:
-            hashtag_select.set_options(options)
-            if list(hashtag_select.value or []) != pruned:
-                hashtag_select.set_value(pruned)
-        finally:
-            syncing_controls = False
 
     async def load_clusters() -> None:
         await load_available_hashtags()
@@ -154,8 +135,6 @@ def build_insights_tab(ctx: AppContext) -> None:
         _render_clusters(
             cluster_container,
             clusters,
-            state.selected_hashtags,
-            state.match_mode,
             open_cluster_modal,
         )
 
@@ -168,32 +147,13 @@ def build_insights_tab(ctx: AppContext) -> None:
         if syncing_controls:
             return
         selected_mode = ClusterMode(e.value)
-        sync_hashtag_controls_visibility(selected_mode)
 
         # todo handle other clusters and remove this if
         if selected_mode != ClusterMode.HASHTAG:
             ui.notify("This clustering mode is coming soon.", type="info")
+            return
 
         state.set_mode(selected_mode)
-        await load_clusters()
-
-    async def on_hashtag_filter_change(e: Any) -> None:
-        if syncing_controls:
-            return
-        state.set_selected_hashtags(list(e.value or []))
-        await load_clusters()
-
-    async def on_toggle_match_mode() -> None:
-        mode = state.toggle_match_mode()
-        primitives.set_button_icon(
-            match_mode_btn,
-            "join_inner" if mode == MatchMode.AND else "join_full",
-        )
-        match_mode_btn.tooltip(
-            "Match mode: AND (all selected tags)"
-            if mode == MatchMode.AND
-            else "Match mode: OR (any selected tag)"
-        )
         await load_clusters()
 
     async def on_toggle_cluster_sort() -> None:
@@ -226,24 +186,7 @@ def build_insights_tab(ctx: AppContext) -> None:
                 compact=True,
                 tooltip="Clustering mode",
             )
-            hashtag_select = primitives.select_input(
-                [],
-                label="Hashtags",
-                value=[],
-                multiple=True,
-                use_chips=True,
-                clearable=True,
-                width="grow",
-                compact=False,
-                tooltip="Filter by hashtags",
-            )
-            match_mode_btn = primitives.icon_button(
-                "join_full",
-                tooltip="Match mode: OR (any selected tag)",
-                on_click=on_toggle_match_mode,
-                shrink=True,
-            )
-            filter_menu_button = components.PostFilterMenuButton(
+            components.PostFilterMenuButton(
                 values=state.filters,
                 on_change=on_filters_changed,
             )
@@ -275,5 +218,4 @@ def build_insights_tab(ctx: AppContext) -> None:
             )
 
     mode_select.on_value_change(on_mode_change)
-    hashtag_select.on_value_change(on_hashtag_filter_change)
     ui.timer(_INITIAL_LOAD_DELAY_SEC, load_clusters, once=True)

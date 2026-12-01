@@ -457,11 +457,8 @@ def cluster_circle(
     count: int,
     *,
     size_tier: Literal["sm", "md", "lg"] = "md",
-    active: bool = False,
 ) -> ui.element:
-    base_cls = (
-        LayoutClass.CLUSTER_CIRCLE_ACTIVE if active else LayoutClass.CLUSTER_CIRCLE
-    )
+    base_cls = LayoutClass.CLUSTER_CIRCLE
     size_cls = LayoutClass.CLUSTER_SIZES[size_tier]
     circle = ui.element("div").classes(f"{base_cls} {size_cls}")
     with circle:

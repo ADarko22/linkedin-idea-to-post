@@ -8,7 +8,6 @@ from pydantic import AwareDatetime, BaseModel, Field, field_validator
 from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.query import (
     ClusterSortField,
-    MultiValueFilter,
     SortDirection,
 )
 
@@ -32,7 +31,6 @@ class ClusterQuery(BaseModel):
     mode: ClusterMode = ClusterMode.HASHTAG
     origins: list[PostOrigin] = Field(default_factory=list)
     statuses: list[PostStatus] = Field(default_factory=list)
-    hashtags: MultiValueFilter[str] = Field(default_factory=MultiValueFilter)
     created_from: AwareDatetime | None = None
     created_to: AwareDatetime | None = None
     sort_by: ClusterSortField = ClusterSortField.COUNT

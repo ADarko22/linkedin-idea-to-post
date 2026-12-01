@@ -39,8 +39,6 @@ def test_insights_state_defaults_and_queries() -> None:
     cluster_query = state.build_cluster_query()
 
     assert cluster_query.mode == ClusterMode.HASHTAG
-    assert cluster_query.hashtags.values == []
-    assert cluster_query.hashtags.match_mode == MatchMode.OR
     assert cluster_query.sort_direction == SortDirection.DESC
     assert cluster_query.page == 1
     assert cluster_query.origins == [PostOrigin.HUMAN]
@@ -51,32 +49,11 @@ def test_insights_state_defaults_and_queries() -> None:
     )
 
 
-def test_hashtag_selection_and_toggle_resets_pagination() -> None:
-    state = InsightsState(cluster_page=3)
-
-    state.set_selected_hashtags(["#AI", "python", "ai"])
-    assert state.selected_hashtags == ["ai", "python"]
-    assert state.cluster_page == 1
-
-    state.next_cluster_page()
-    toggled = state.toggle_hashtag("#AI")
-    assert toggled == ["python"]
-    assert state.cluster_page == 1
-
-    toggled = state.toggle_hashtag("llm")
-    assert toggled == ["python", "llm"]
-
-    pruned = state.prune_selected_hashtags(["python"])
-    assert pruned == ["python"]
-    assert state.selected_hashtags == ["python"]
-
-
 def test_match_mode_and_sort_toggles() -> None:
     state = InsightsState(cluster_page=2)
 
     assert state.toggle_match_mode() == MatchMode.AND
     assert state.cluster_page == 1
-    assert state.build_cluster_query().hashtags.match_mode == MatchMode.AND
 
     assert state.toggle_cluster_sort_direction() == SortDirection.ASC
     assert state.build_cluster_query().sort_direction == SortDirection.ASC

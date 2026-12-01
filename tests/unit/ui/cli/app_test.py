@@ -26,13 +26,12 @@ def test_cli_insights_passes_filters_sort_and_pagination(monkeypatch) -> None:
     runner = CliRunner()
     result = runner.invoke(
         cli_app.cli,
-        ["insights", "-t", "python", "--sort", "asc", "--limit", "10", "--page", "2"],
+        ["insights", "--sort", "asc", "--limit", "10", "--page", "2"],
     )
 
     assert result.exit_code == 0
     assert "#python" in result.output
     query = mock_storage.get_hashtag_clusters.call_args.args[0]
-    assert query.hashtags.values == ["python"]
     assert query.sort_by == ClusterSortField.COUNT
     assert query.sort_direction == SortDirection.ASC
     assert query.limit == 10

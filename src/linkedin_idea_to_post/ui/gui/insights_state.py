@@ -15,7 +15,6 @@ from linkedin_idea_to_post.domain.query import (
     PostSortField,
     SortDirection,
     normalize_hashtag,
-    normalize_hashtags,
 )
 from linkedin_idea_to_post.domain.storage import PostGetQuery
 from linkedin_idea_to_post.ui.gui.helpers import (
@@ -31,7 +30,6 @@ DEFAULT_CLUSTER_POSTS_PAGE_SIZE = 20
 @dataclass
 class InsightsState:
     mode: ClusterMode = ClusterMode.HASHTAG
-    selected_hashtags: list[str] = field(default_factory=list)
     match_mode: MatchMode = MatchMode.OR
     filters: PostFilterValues = field(default_factory=PostFilterValues)
     cluster_sort_by: ClusterSortField = ClusterSortField.COUNT
@@ -46,28 +44,6 @@ class InsightsState:
     def set_mode(self, mode: ClusterMode) -> None:
         self.mode = mode
         self.cluster_page = 1
-
-    def set_selected_hashtags(self, tags: list[str]) -> None:
-        self.selected_hashtags = normalize_hashtags(tags)
-        self.cluster_page = 1
-
-    def prune_selected_hashtags(self, available_tags: list[str]) -> list[str]:
-        allowed = set(normalize_hashtags(available_tags))
-        self.selected_hashtags = [t for t in self.selected_hashtags if t in allowed]
-        return list(self.selected_hashtags)
-
-    def toggle_hashtag(self, tag: str) -> list[str]:
-        normalized = normalize_hashtag(tag)
-        if not normalized:
-            return list(self.selected_hashtags)
-        if normalized in self.selected_hashtags:
-            self.selected_hashtags = [
-                item for item in self.selected_hashtags if item != normalized
-            ]
-        else:
-            self.selected_hashtags = [*self.selected_hashtags, normalized]
-        self.cluster_page = 1
-        return list(self.selected_hashtags)
 
     def toggle_match_mode(self) -> MatchMode:
         self.match_mode = (
@@ -126,10 +102,6 @@ class InsightsState:
             mode=self.mode,
             origins=list(self.filters.origins),
             statuses=list(self.filters.statuses),
-            hashtags=MultiValueFilter(
-                values=list(self.selected_hashtags),
-                match_mode=self.match_mode,
-            ),
             created_from=parse_filter_date(self.filters.date_from),
             created_to=parse_filter_date(self.filters.date_to, end_of_day=True),
             sort_by=self.cluster_sort_by,

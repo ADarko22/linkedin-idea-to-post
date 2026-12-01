@@ -220,7 +220,6 @@ def test_build_get_all_posts_sql_with_hashtags_and_sorting():
 def test_build_hashtag_clusters_sql_and_validation():
     sql, params = build_hashtag_clusters_sql(
         ClusterQuery(
-            hashtags=MultiValueFilter(values=["#AI"], match_mode=MatchMode.OR),
             sort_by=ClusterSortField.COUNT,
             sort_direction=SortDirection.ASC,
             limit=10,
@@ -230,7 +229,7 @@ def test_build_hashtag_clusters_sql_and_validation():
     assert "FROM post_hashtags ph" in sql
     assert "GROUP BY ph.hashtag" in sql
     assert "ORDER BY post_count ASC, ph.hashtag ASC" in sql
-    assert params == ["ai", 10, 10]
+    assert params == [10, 10]
 
     with pytest.raises(ValueError):
         build_hashtag_clusters_sql(ClusterQuery(mode=ClusterMode.SEMANTIC))
@@ -251,7 +250,6 @@ def test_build_hashtag_clusters_sql_with_post_filters_and_label_sort() -> None:
         ClusterQuery(
             origins=[PostOrigin.HUMAN],
             statuses=[PostStatus.PUBLISHED],
-            hashtags=MultiValueFilter(values=["ai", "ml"], match_mode=MatchMode.AND),
             created_from=start,
             created_to=end,
             sort_by=ClusterSortField.LABEL,
@@ -263,16 +261,12 @@ def test_build_hashtag_clusters_sql_with_post_filters_and_label_sort() -> None:
     assert "JOIN posts p ON p.id = ph.post_id" in sql
     assert "datetime(json_extract(p.doc, '$.created_at')) >= datetime(?)" in sql
     assert "datetime(json_extract(p.doc, '$.created_at')) <= datetime(?)" in sql
-    assert "HAVING COUNT(DISTINCT ph.hashtag) = ?" in sql
     assert "ORDER BY ph.hashtag ASC" in sql
     assert params == [
         "PUBLISHED",
         "HUMAN",
         start.isoformat(),
         end.isoformat(),
-        "ai",
-        "ml",
-        2,
         20,
         0,
     ]

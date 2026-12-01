@@ -3,7 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
-from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
+from linkedin_idea_to_post.domain.query import (
+    PostSortField,
+    SortDirection,
+)
 from linkedin_idea_to_post.domain.storage import PostGetQuery
 from linkedin_idea_to_post.ui.gui.helpers import (
     PostFilterValues,
@@ -76,6 +79,9 @@ class PostsState:
         return PostGetQuery(
             origins=list(self.filters.origins),
             statuses=list(self.filters.statuses),
+            # todo add the hashtags field for search in the PostGetQuery
+            #  -> add scroll-down selection menu for the hashtags + AND/OR mode selection
+            # hashtags=MultiValueFilter(),
             created_from=parse_filter_date(self.filters.date_from),
             created_to=parse_filter_date(self.filters.date_to, end_of_day=True),
             sort_by=self.sort_by,
