@@ -5,7 +5,7 @@ from uuid import UUID
 
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.query import MatchMode, PostSortField, SortDirection
-from linkedin_idea_to_post.ui.gui.helpers import PostFilterValues
+from linkedin_idea_to_post.ui.gui.helpers import PageCursor, PostFilterValues
 from linkedin_idea_to_post.ui.gui.posts_state import DEFAULT_PAGE_SIZE, PostsState
 
 
@@ -136,3 +136,22 @@ def test_posts_state_set_limit_defaults_and_clamps() -> None:
     assert state.set_limit(0) == DEFAULT_PAGE_SIZE
     assert state.set_limit(-5) == 1
     assert state.set_limit(35.0) == 35
+
+
+def test_page_cursor_and_filter_date_bounds() -> None:
+    cursor = PageCursor(limit=5, page=2)
+    assert cursor.can_go_prev() is True
+    assert cursor.prev() is True
+    assert cursor.page == 1
+    assert cursor.prev() is False
+    cursor.next()
+    assert cursor.page == 2
+    assert cursor.can_go_next(5) is True
+    assert cursor.can_go_next(4) is False
+    cursor.reset()
+    assert cursor.page == 1
+
+    filters = PostFilterValues(date_from="2026-03-01", date_to="invalid")
+    start, end = filters.to_date_bounds()
+    assert start == datetime(2026, 3, 1, tzinfo=UTC)
+    assert end is None

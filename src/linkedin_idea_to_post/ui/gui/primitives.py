@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from nicegui import ui
 
-from linkedin_idea_to_post.ui.gui.helpers import render_formatted_body_html
+from linkedin_idea_to_post.ui.gui.formatting import render_formatted_body_html
 from linkedin_idea_to_post.ui.gui.styles import LayoutClass, Props
 
 Justify = Literal["start", "between", "end"]

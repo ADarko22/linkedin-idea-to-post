@@ -5,7 +5,6 @@ from datetime import UTC, datetime
 from linkedin_idea_to_post.domain.insights import ClusterMode
 from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.query import MatchMode, SortDirection
-from linkedin_idea_to_post.ui.gui.components import cluster_size_tier
 from linkedin_idea_to_post.ui.gui.helpers import PostFilterValues
 from linkedin_idea_to_post.ui.gui.insights_state import InsightsState
 
@@ -91,10 +90,3 @@ def test_build_cluster_posts_query_propagates_filters_and_normalizes_key() -> No
     assert query.created_to == datetime(2026, 2, 10, 23, 59, 59, 999999, tzinfo=UTC)
     assert query.limit == 15
     assert query.page == 2
-
-
-def test_cluster_size_tier() -> None:
-    assert cluster_size_tier(5, 5, 5) == "md"
-    assert cluster_size_tier(1, 1, 10) == "sm"
-    assert cluster_size_tier(5, 1, 10) == "md"
-    assert cluster_size_tier(10, 1, 10) == "lg"

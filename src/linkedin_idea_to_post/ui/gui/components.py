@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable, Sequence
-from datetime import UTC
 from typing import Any, Literal
 
 from nicegui import ui
@@ -10,6 +9,7 @@ from nicegui import ui
 from linkedin_idea_to_post.app_context import AppContext
 from linkedin_idea_to_post.domain.insights import TopicCluster
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.post_helpers import apply_post_body_edit
 from linkedin_idea_to_post.domain.query import (
     MatchMode,
     MultiValueFilter,
@@ -18,44 +18,38 @@ from linkedin_idea_to_post.domain.query import (
 )
 from linkedin_idea_to_post.domain.storage import HashtagQuery
 from linkedin_idea_to_post.ui.gui import layout, primitives
+from linkedin_idea_to_post.ui.gui.formatting import (
+    ORIGIN_LABELS as _ORIGIN_LABELS,
+)
+from linkedin_idea_to_post.ui.gui.formatting import (
+    STATUS_LABELS as _STATUS_LABELS,
+)
+from linkedin_idea_to_post.ui.gui.formatting import (
+    format_created_at,
+    format_hashtags,
+    format_post_badge,
+    format_post_pill_label,
+    format_short_date,
+    format_word_count,
+    post_short_preview,
+    status_badge_color,
+)
 from linkedin_idea_to_post.ui.gui.hashtag_picker_state import (
     HashtagFetchRequest,
     HashtagPickerState,
 )
 from linkedin_idea_to_post.ui.gui.helpers import (
     PostFilterValues,
-    apply_post_body_edit,
     apply_unicode_style_to_selection,
-    format_hashtags,
-    format_word_count,
-    post_short_preview,
     run_blocking,
 )
-
-
-def format_created_at(post: Post) -> str:
-    return post.created_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
-
-
-def format_short_date(post: Post) -> str:
-    return post.created_at.astimezone(UTC).strftime("%Y-%m-%d")
-
-
-def status_badge_color(status: PostStatus) -> str:
-    return "positive" if status == PostStatus.PUBLISHED else "warning"
-
-
-def format_post_badge(origin: PostOrigin, status: PostStatus) -> str:
-    return f"{origin.value} · {status.value}"
 
 
 def post_pill(post: Post) -> ui.label:
     tone: primitives.PillTone = (
         "published" if post.status == PostStatus.PUBLISHED else "draft"
     )
-    origin_short = "HUMAN" if post.origin == PostOrigin.HUMAN else "AI"
-    status_short = "PUB" if post.status == PostStatus.PUBLISHED else "DRAFT"
-    return primitives.pill(f"{origin_short} · {status_short}", tone=tone)
+    return primitives.pill(format_post_pill_label(post.origin, post.status), tone=tone)
 
 
 def post_summary_card(post: Post, on_select: Callable[[Post], Any]) -> ui.card:
@@ -446,19 +440,6 @@ def search_result_card(
     return card
 
 
-def cluster_size_tier(
-    count: int, min_count: int, max_count: int
-) -> Literal["sm", "md", "lg"]:
-    if max_count <= min_count:
-        return "md"
-    ratio = (count - min_count) / (max_count - min_count)
-    if ratio >= 0.66:
-        return "lg"
-    if ratio >= 0.33:
-        return "md"
-    return "sm"
-
-
 def topic_cluster_card(
     cluster: TopicCluster,
     *,
@@ -576,17 +557,6 @@ class ManagedPostModal:
             primitives.button("Close", variant="flat", on_click=self.modal.close)
 
         self.modal.open(post, render_footer=_render_footer)
-
-
-_ORIGIN_LABELS: dict[PostOrigin, str] = {
-    PostOrigin.HUMAN: "Human",
-    PostOrigin.AI_DRAFT: "AI Draft",
-    PostOrigin.AI_EDIT: "AI Edit",
-}
-_STATUS_LABELS: dict[PostStatus, str] = {
-    PostStatus.PUBLISHED: "Published",
-    PostStatus.DRAFT: "Draft",
-}
 
 
 class PostFilterMenuButton:

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from linkedin_idea_to_post.domain.drafting import Draft, DraftContext
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.post_helpers import post_from_draft
+from linkedin_idea_to_post.ui.gui.formatting import format_post_badge
 
 DEFAULT_MAX_HISTORY = 10
 DEFAULT_TARGET_WORDS = 220
@@ -76,7 +77,7 @@ class DraftHistoryState:
             origin=origin,
             status=status,
         )
-        saved_label = f"{origin.value} · {status.value}"
+        saved_label = format_post_badge(origin, status)
         return post, saved_label
 
     def mark_active_saved(self, saved_label: str) -> None:

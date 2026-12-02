@@ -1,22 +1,13 @@
 from __future__ import annotations
 
 import asyncio
-import html
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Literal
 
-from linkedin_idea_to_post.domain.post import (
-    Post,
-    PostOrigin,
-    PostStatus,
-)
+from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.post_helpers import (
-    apply_post_body_edit as apply_post_body_edit,  # Compatibility re-export for GUI callers until Track 2 split.
-)
-from linkedin_idea_to_post.domain.post_helpers import (
-    split_body_urls,
     toggle_unicode_style,
 )
 from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
@@ -25,21 +16,6 @@ from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
 async def run_blocking[T](fn: Callable[[], T]) -> T:
     """Run synchronous I/O, embedding, or CrewAI calls off the event loop."""
     return await asyncio.to_thread(fn)
-
-
-def render_formatted_body_html(body: str) -> str:
-    """Render LinkedIn-formatted plain text as safe HTML with clickable links."""
-    parts: list[str] = []
-    for is_url, segment in split_body_urls(body):
-        escaped = html.escape(segment, quote=True)
-        if is_url:
-            parts.append(
-                f'<a href="{escaped}" target="_blank" '
-                f'rel="noopener noreferrer" class="li2p-link">{escaped}</a>'
-            )
-        else:
-            parts.append(escaped)
-    return "".join(parts)
 
 
 def apply_unicode_style_to_selection(
@@ -59,29 +35,6 @@ def apply_unicode_style_to_selection(
     return new_text, clamped_start, clamped_start + len(transformed)
 
 
-def post_short_preview(post: Post, max_chars: int = 90) -> str:
-    """Compact single-line preview from post body (since Post has no title)."""
-    collapsed = " ".join(post.body.split())
-    if len(collapsed) <= max_chars:
-        return collapsed
-    return f"{collapsed[: max_chars - 1].rstrip()}…"
-
-
-def format_hashtags(post: Post) -> str:
-    if not post.hashtags:
-        return ""
-    return " ".join(
-        tag if tag.startswith("#") else f"#{tag}" for tag in sorted(post.hashtags)
-    )
-
-
-def format_word_count(post: Post, *, compact: bool = True) -> str:
-    if compact:
-        return f"{post.word_count}w"
-    unit = "word" if post.word_count == 1 else "words"
-    return f"{post.word_count} {unit}"
-
-
 def parse_filter_date(raw: str | None, *, end_of_day: bool = False) -> datetime | None:
     text = (raw or "").strip()
     if not text:
@@ -95,6 +48,32 @@ def parse_filter_date(raw: str | None, *, end_of_day: bool = False) -> datetime 
             hour=23, minute=59, second=59, microsecond=999999, tzinfo=UTC
         )
     return parsed.replace(tzinfo=UTC)
+
+
+@dataclass
+class PageCursor:
+    """Pure pagination cursor shared by paginated GUI state models."""
+
+    limit: int
+    page: int = 1
+
+    def reset(self) -> None:
+        self.page = 1
+
+    def can_go_prev(self) -> bool:
+        return self.page > 1
+
+    def can_go_next(self, current_result_count: int) -> bool:
+        return self.limit > 0 and current_result_count >= self.limit
+
+    def prev(self) -> bool:
+        if not self.can_go_prev():
+            return False
+        self.page -= 1
+        return True
+
+    def next(self) -> None:
+        self.page += 1
 
 
 @dataclass
@@ -120,6 +99,13 @@ class PostFilterValues:
     @property
     def has_origin_status_filter(self) -> bool:
         return bool(self.origins or self.statuses)
+
+    def to_date_bounds(self) -> tuple[datetime | None, datetime | None]:
+        """Parse date_from and date_to (end-of-day UTC) into query bounds."""
+        return (
+            parse_filter_date(self.date_from),
+            parse_filter_date(self.date_to, end_of_day=True),
+        )
 
 
 def toggle_post_sort(

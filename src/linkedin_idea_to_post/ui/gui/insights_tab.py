@@ -11,7 +11,7 @@ from linkedin_idea_to_post.domain.insights import (
     TopicCluster,
 )
 from linkedin_idea_to_post.domain.query import SortDirection
-from linkedin_idea_to_post.ui.gui import components, layout, primitives
+from linkedin_idea_to_post.ui.gui import components, formatting, layout, primitives
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.insights_state import InsightsState
 
@@ -42,7 +42,7 @@ def _render_clusters(
             for cluster in clusters:
                 components.topic_cluster_card(
                     cluster,
-                    size_tier=components.cluster_size_tier(
+                    size_tier=formatting.cluster_size_tier(
                         cluster.count, min_count, max_count
                     ),
                     on_click=on_select,
