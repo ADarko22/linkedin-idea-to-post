@@ -2,6 +2,8 @@
 # application config
 [storage]
 db_path = "./data/archive.db"
+post_get_all_page_size = 10
+post_retrieval_max_results = 5
 
 [drafting]
 voice_examples_count = 2

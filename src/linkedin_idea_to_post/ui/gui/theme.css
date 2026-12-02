@@ -63,7 +63,7 @@ body.body--dark {
 }
 
 body {
-  font-family: var(--li2p-font-sans);
+  font-family: var(--li2p-font-sans), sans-serif;
   background-color: var(--li2p-bg) !important;
   color: var(--li2p-text) !important;
   font-size: 13px;
