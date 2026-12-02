@@ -13,7 +13,7 @@ from linkedin_idea_to_post.ui.cli import app as cli_app
 
 def test_cli_insights_passes_filters_sort_and_pagination(monkeypatch) -> None:
     mock_storage = MagicMock()
-    mock_storage.get_hashtag_clusters.return_value = [
+    mock_storage.get_clusters.return_value = [
         TopicCluster(key="python", label="#python", count=5),
     ]
 
@@ -31,7 +31,7 @@ def test_cli_insights_passes_filters_sort_and_pagination(monkeypatch) -> None:
 
     assert result.exit_code == 0
     assert "#python" in result.output
-    query = mock_storage.get_hashtag_clusters.call_args.args[0]
+    query = mock_storage.get_clusters.call_args.args[0]
     assert query.sort_by == ClusterSortField.COUNT
     assert query.sort_direction == SortDirection.ASC
     assert query.limit == 10

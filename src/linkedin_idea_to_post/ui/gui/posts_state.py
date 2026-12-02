@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.query import (
+    MatchMode,
+    MultiValueFilter,
     PostSortField,
     SortDirection,
 )
@@ -26,6 +28,7 @@ class PostsState:
     page: int = 1
     search_term: str = ""
     filters: PostFilterValues = field(default_factory=PostFilterValues)
+    hashtags: MultiValueFilter[str] = field(default_factory=MultiValueFilter)
     sort_by: PostSortField = PostSortField.CREATED_AT
     sort_direction: SortDirection = SortDirection.DESC
     active_post: Post | None = None
@@ -75,13 +78,41 @@ class PostsState:
         self.reset_page()
         return self.sort_by, self.sort_direction
 
+    def set_hashtag_selected(self, hashtag: str, selected: bool) -> None:
+        current = list(self.hashtags.values)
+        if selected and hashtag not in current:
+            current.append(hashtag)
+        elif not selected and hashtag in current:
+            current.remove(hashtag)
+        self.hashtags = MultiValueFilter(
+            values=current,
+            match_mode=self.hashtags.match_mode,
+        )
+        self.reset_page()
+
+    def set_hashtag_match_mode(self, match_mode: MatchMode) -> None:
+        if self.hashtags.match_mode == match_mode:
+            return
+        self.hashtags = MultiValueFilter(
+            values=list(self.hashtags.values),
+            match_mode=match_mode,
+        )
+        self.reset_page()
+
+    def clear_hashtags(self) -> None:
+        if not self.hashtags.values:
+            return
+        self.hashtags = MultiValueFilter(
+            values=[],
+            match_mode=self.hashtags.match_mode,
+        )
+        self.reset_page()
+
     def build_query(self) -> PostGetQuery:
         return PostGetQuery(
             origins=list(self.filters.origins),
             statuses=list(self.filters.statuses),
-            # todo add the hashtags field for search in the PostGetQuery
-            #  -> add scroll-down selection menu for the hashtags + AND/OR mode selection
-            # hashtags=MultiValueFilter(),
+            hashtags=self.hashtags,
             created_from=parse_filter_date(self.filters.date_from),
             created_to=parse_filter_date(self.filters.date_to, end_of_day=True),
             sort_by=self.sort_by,

@@ -6,6 +6,7 @@ from linkedin_idea_to_post.domain.insights import ClusterMode, ClusterQuery
 from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.query import (
     ClusterSortField,
+    HashtagQuery,
     MatchMode,
     MultiValueFilter,
     PostSortField,
@@ -201,6 +202,21 @@ def build_get_all_posts_sql(query: PostGetQuery) -> tuple[str, list[Any]]:
         LIMIT ? OFFSET ?
     """.strip()
     params.extend([query.limit, offset])
+    return sql, params
+
+
+def build_hashtags_sql(query: HashtagQuery) -> tuple[str, tuple[str, int, int]]:
+    sql = """
+          SELECT DISTINCT hashtag
+          FROM post_hashtags
+          WHERE LOWER(hashtag) LIKE ?
+          ORDER BY hashtag ASC
+          LIMIT ? OFFSET ? \
+          """
+    normalized = (query.hashtag_text or "").strip().lstrip("#").lower()
+    pattern = f"{normalized}%"
+    offset = (query.page - 1) * query.limit
+    params = (pattern, query.limit, offset)
     return sql, params
 
 

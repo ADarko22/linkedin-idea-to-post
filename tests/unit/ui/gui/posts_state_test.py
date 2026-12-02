@@ -115,3 +115,41 @@ def test_posts_state_toggle_sort_resets_page_and_updates_query() -> None:
     query = state.build_query()
     assert query.sort_by == PostSortField.WORD_COUNT
     assert query.sort_direction == SortDirection.DESC
+
+
+def test_posts_state_hashtag_selection_mode_and_clear() -> None:
+    from linkedin_idea_to_post.domain.query import MatchMode
+
+    state = PostsState(page=3)
+
+    state.set_hashtag_selected("python", True)
+    state.set_hashtag_selected("python", True)
+    state.set_hashtag_selected("ai", True)
+    assert state.hashtags.values == ["python", "ai"]
+    assert state.page == 1
+
+    state.next_page()
+    state.set_hashtag_match_mode(MatchMode.AND)
+    assert state.hashtags.match_mode == MatchMode.AND
+    assert state.page == 1
+
+    # No-op mode change preserves page
+    state.next_page()
+    state.set_hashtag_match_mode(MatchMode.AND)
+    assert state.page == 2
+
+    state.set_hashtag_selected("python", False)
+    assert state.hashtags.values == ["ai"]
+    assert state.page == 1
+
+    state.next_page()
+    state.clear_hashtags()
+    assert state.hashtags.values == []
+    assert state.hashtags.match_mode == MatchMode.AND
+    assert state.page == 1
+    assert state.build_query().hashtags == state.hashtags
+
+    # Clearing when already empty is a no-op on page
+    state.next_page()
+    state.clear_hashtags()
+    assert state.page == 2

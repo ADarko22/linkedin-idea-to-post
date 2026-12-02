@@ -12,7 +12,7 @@ from pydantic_settings import (
     TomlConfigSettingsSource,
 )
 
-from linkedin_idea_to_post.domain import retrieval, storage
+from linkedin_idea_to_post.domain import query, retrieval
 
 APP_NAME = "linkedin-idea-to-post"
 APP_DIR = user_data_path(APP_NAME, appauthor=False)
@@ -36,7 +36,7 @@ def resolve_config_path() -> Path:
 class PersistenceSettings(BaseModel):
     db_path: Path = Field(default=APP_DIR / "archive.db")
     post_retrieval_max_results: int = Field(default=retrieval.DEFAULT_MAX_RESULTS)
-    post_get_all_page_size: int = Field(default=storage.DEFAULT_PAGE_SIZE)
+    post_get_all_page_size: int = Field(default=query.DEFAULT_PAGE_SIZE)
 
 
 class EmbeddingSettings(BaseModel):

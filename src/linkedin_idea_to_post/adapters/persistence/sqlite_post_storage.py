@@ -4,6 +4,7 @@ from uuid import UUID
 from linkedin_idea_to_post.adapters.persistence.sql_builders import (
     build_get_all_posts_sql,
     build_hashtag_clusters_sql,
+    build_hashtags_sql,
 )
 from linkedin_idea_to_post.domain.insights import (
     ClusterMode,
@@ -12,28 +13,30 @@ from linkedin_idea_to_post.domain.insights import (
 )
 from linkedin_idea_to_post.domain.post import Post
 from linkedin_idea_to_post.domain.post_helpers import sanitize_body
+from linkedin_idea_to_post.domain.query import HashtagQuery
 from linkedin_idea_to_post.domain.storage import (
     PostGetQuery,
     PostStorage,
 )
 
 _UPSERT_POST = """
-    INSERT INTO posts (id, doc, sanitized_body)
-    VALUES (?, ?, ?)
-    ON CONFLICT (id) DO UPDATE SET
-        id = excluded.id,
-        doc = excluded.doc,
-        sanitized_body = excluded.sanitized_body
-    """
+               INSERT INTO posts (id, doc, sanitized_body)
+               VALUES (?, ?, ?)
+               ON CONFLICT (id) DO UPDATE SET id             = excluded.id,
+                                              doc            = excluded.doc,
+                                              sanitized_body = excluded.sanitized_body \
+               """
 
 _DELETE_POST = """
-    DELETE FROM posts WHERE id = ?"""
+               DELETE
+               FROM posts
+               WHERE id = ?"""
 
 _GET_POST = """
-    SELECT doc
-    FROM posts
-    WHERE id = ?
-    """
+            SELECT doc
+            FROM posts
+            WHERE id = ? \
+            """
 
 
 class SqlitePostStorage(PostStorage):
@@ -64,7 +67,7 @@ class SqlitePostStorage(PostStorage):
         rows = self._db_connection.execute(sql_query, params).fetchall()
         return [Post.model_validate_json(row["doc"]) for row in rows]
 
-    def get_hashtag_clusters(self, query: ClusterQuery) -> list[TopicCluster]:
+    def get_clusters(self, query: ClusterQuery) -> list[TopicCluster]:
         sql_query, params = build_hashtag_clusters_sql(query)
         rows = self._db_connection.execute(sql_query, params).fetchall()
         return [
@@ -76,3 +79,8 @@ class SqlitePostStorage(PostStorage):
             )
             for row in rows
         ]
+
+    def get_hashtags(self, query: HashtagQuery) -> list[str]:
+        sql, params = build_hashtags_sql(query)
+        rows = self._db_connection.execute(sql, params).fetchall()
+        return [row["hashtag"] for row in rows]

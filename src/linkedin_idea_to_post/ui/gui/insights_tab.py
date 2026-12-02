@@ -118,15 +118,13 @@ def build_insights_tab(ctx: AppContext) -> None:
     async def load_available_hashtags() -> None:
         nonlocal syncing_controls
         await run_blocking(
-            lambda: ctx.post_storage.get_hashtag_clusters(
-                ClusterQuery(limit=200, page=1)
-            )
+            lambda: ctx.post_storage.get_clusters(ClusterQuery(limit=200, page=1))
         )
 
     async def load_clusters() -> None:
         await load_available_hashtags()
         clusters = await run_blocking(
-            lambda: ctx.post_storage.get_hashtag_clusters(state.build_cluster_query())
+            lambda: ctx.post_storage.get_clusters(state.build_cluster_query())
         )
         cluster_count_label.set_text(f"{len(clusters)} cluster(s)")
         cluster_page_label.set_text(f"Page {state.cluster_page}")

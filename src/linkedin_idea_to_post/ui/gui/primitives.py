@@ -392,6 +392,18 @@ def filter_date_grid() -> ui.element:
     return ui.element("div").classes(LayoutClass.FILTER_DATE_GRID)
 
 
+def toggle_group(options: dict[str, str], *, value: str) -> ui.toggle:
+    return (
+        ui.toggle(options, value=value)
+        .props(Props.TOGGLE_SOFT)
+        .classes(LayoutClass.TOGGLE_SOFT)
+    )
+
+
+def hashtag_scroll_column() -> ui.column:
+    return ui.column().classes(LayoutClass.HASHTAG_SCROLL_LIST)
+
+
 def post_cell(col: Literal["select", "words", "date", "status"]) -> ui.element:
     cls_map = {
         "select": LayoutClass.POST_COL_SELECT,

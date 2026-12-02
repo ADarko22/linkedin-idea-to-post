@@ -4,6 +4,7 @@ from linkedin_idea_to_post.config import PersistenceSettings
 
 _TRIGGERS_SQL = """
                 -- 3. Synchronization Triggers
+                --- FTS5 Search Index
                 CREATE TRIGGER IF NOT EXISTS update_posts_fts_after_insert_on_posts AFTER INSERT ON posts
                 BEGIN
                 INSERT INTO posts_fts (rowid, body, hashtags)
@@ -36,9 +37,11 @@ _TRIGGERS_SQL = """
                         NEW.sanitized_body,
                         (SELECT group_concat(value, ' ') FROM json_each(NEW.doc, '$.hashtags')));
                 END;
+
+                --- HASHTAG Index
                 CREATE TRIGGER IF NOT EXISTS update_post_hashtags_after_insert_on_posts AFTER INSERT ON posts
                 BEGIN
-        INSERT
+                INSERT
                 OR IGNORE INTO post_hashtags (post_id, hashtag)
                 SELECT NEW.id, LOWER(LTRIM(TRIM(value), '#'))
                 FROM json_each(NEW.doc, '$.hashtags')
@@ -90,7 +93,6 @@ _SCHEMA_SQL = (
     + _FTS_TABLE_SQL
     + _TRIGGERS_SQL
     + """
-
     -- 4. Normalized Hashtag Index
     CREATE TABLE IF NOT EXISTS post_hashtags (
         post_id TEXT NOT NULL,

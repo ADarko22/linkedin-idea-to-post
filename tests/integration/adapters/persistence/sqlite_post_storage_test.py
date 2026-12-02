@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 
@@ -10,6 +10,7 @@ from linkedin_idea_to_post.adapters.persistence.sqlite_post_storage import (
 )
 from linkedin_idea_to_post.config import PersistenceSettings
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.query import HashtagQuery, MatchMode, MultiValueFilter
 from linkedin_idea_to_post.domain.storage import PostGetQuery
 
 
@@ -225,12 +226,10 @@ def test_word_count_is_persisted_and_backfilled_for_legacy_rows(
     conn.close()
 
 
-def test_post_hashtags_index_triggers_and_cluster_queries(tmp_path: Path):
+def test_post_hashtags_index_triggers_and_cluster_queries(post_factory, tmp_path: Path):
     from linkedin_idea_to_post.domain.insights import ClusterQuery
     from linkedin_idea_to_post.domain.query import (
         ClusterSortField,
-        MatchMode,
-        MultiValueFilter,
         PostSortField,
         SortDirection,
     )
@@ -240,9 +239,7 @@ def test_post_hashtags_index_triggers_and_cluster_queries(tmp_path: Path):
     storage = SqlitePostStorage(conn)
 
     now = datetime.now(UTC)
-    p1 = Post(
-        id=uuid4(),
-        url=None,
+    p1 = post_factory(
         body="First #ai #python",
         hashtags={"ai", "python"},
         origin=PostOrigin.HUMAN,
@@ -250,9 +247,8 @@ def test_post_hashtags_index_triggers_and_cluster_queries(tmp_path: Path):
         created_at=now - timedelta(days=2),
         updated_at=now - timedelta(days=2),
     )
-    p2 = Post(
-        id=uuid4(),
-        url=None,
+
+    p2 = post_factory(
         body="Second post #ai #ml",
         hashtags={"ai", "ml"},
         origin=PostOrigin.HUMAN,
@@ -260,9 +256,8 @@ def test_post_hashtags_index_triggers_and_cluster_queries(tmp_path: Path):
         created_at=now - timedelta(days=1),
         updated_at=now - timedelta(days=1),
     )
-    p3 = Post(
-        id=uuid4(),
-        url=None,
+
+    p3 = post_factory(
         body="Third post with extra words here #python",
         hashtags={"python"},
         origin=PostOrigin.AI_DRAFT,
@@ -270,12 +265,22 @@ def test_post_hashtags_index_triggers_and_cluster_queries(tmp_path: Path):
         created_at=now,
         updated_at=now,
     )
+
     for post in (p1, p2, p3):
         storage.save(post)
     conn.commit()
 
+    # Hashtags retrieval
+    query = HashtagQuery(hashtag_text="ai")
+    ai_hashtag = storage.get_hashtags(query)
+    assert ai_hashtag == ["ai"]
+
+    query = HashtagQuery(hashtag_text="py")
+    python_hashtag = storage.get_hashtags(query)
+    assert python_hashtag == ["python"]
+
     # Clusters sorted by count DESC
-    clusters_desc = storage.get_hashtag_clusters(
+    clusters_desc = storage.get_clusters(
         ClusterQuery(sort_by=ClusterSortField.COUNT, sort_direction=SortDirection.DESC)
     )
     assert [(c.key, c.count) for c in clusters_desc] == [
@@ -285,7 +290,7 @@ def test_post_hashtags_index_triggers_and_cluster_queries(tmp_path: Path):
     ]
 
     # Clusters sorted by count ASC with pagination
-    clusters_asc = storage.get_hashtag_clusters(
+    clusters_asc = storage.get_clusters(
         ClusterQuery(
             sort_by=ClusterSortField.COUNT,
             sort_direction=SortDirection.ASC,
@@ -320,14 +325,14 @@ def test_post_hashtags_index_triggers_and_cluster_queries(tmp_path: Path):
     updated_p3 = p3.model_copy(update={"hashtags": {"rust"}})
     storage.save(updated_p3)
     conn.commit()
-    clusters_after_update = storage.get_hashtag_clusters(ClusterQuery())
+    clusters_after_update = storage.get_clusters(ClusterQuery())
     assert ("rust", 1) in [(c.key, c.count) for c in clusters_after_update]
     assert ("python", 1) in [(c.key, c.count) for c in clusters_after_update]
 
     # Delete trigger removes post_hashtags
     storage.delete(p1.id)
     conn.commit()
-    clusters_after_delete = storage.get_hashtag_clusters(ClusterQuery())
+    clusters_after_delete = storage.get_clusters(ClusterQuery())
     assert {c.key: c.count for c in clusters_after_delete} == {
         "ai": 1,
         "ml": 1,
@@ -335,7 +340,7 @@ def test_post_hashtags_index_triggers_and_cluster_queries(tmp_path: Path):
     }
 
     # Filter clusters by origin, status, and date range
-    filtered_clusters = storage.get_hashtag_clusters(
+    filtered_clusters = storage.get_clusters(
         ClusterQuery(
             origins=[PostOrigin.HUMAN],
             statuses=[PostStatus.PUBLISHED],
@@ -349,9 +354,7 @@ def test_post_hashtags_index_triggers_and_cluster_queries(tmp_path: Path):
     ]
 
     # Hash-only strings are ignored by triggers
-    hash_only_post = Post(
-        id=uuid4(),
-        url=None,
+    hash_only_post = post_factory(
         body="Hash edge case #clean",
         hashtags={"#", "  ##  ", "#clean"},
         origin=PostOrigin.HUMAN,

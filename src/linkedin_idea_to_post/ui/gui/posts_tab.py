@@ -3,7 +3,7 @@ from __future__ import annotations
 from nicegui import ui
 
 from linkedin_idea_to_post.app_context import AppContext
-from linkedin_idea_to_post.domain.query import PostSortField
+from linkedin_idea_to_post.domain.query import HashtagQuery, MatchMode, PostSortField
 from linkedin_idea_to_post.ui.gui import components, layout, primitives
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.posts_state import (
@@ -56,12 +56,40 @@ def build_posts_tab(ctx: AppContext) -> None:
         state.next_page()
         await load_page()
 
+    async def fetch_hashtags_page(query: HashtagQuery) -> list[str]:
+        return await run_blocking(lambda: ctx.post_storage.get_hashtags(query))
+
+    async def handle_toggle_hashtag(tag: str, selected: bool) -> None:
+        state.set_hashtag_selected(tag, selected)
+        hashtag_menu.sync_summary(state.hashtags)
+        await load_page()
+
+    async def handle_mode_change(mode: MatchMode) -> None:
+        state.set_hashtag_match_mode(mode)
+        hashtag_menu.sync_summary(state.hashtags)
+        await load_page()
+
+    async def handle_clear_hashtags() -> None:
+        state.clear_hashtags()
+        hashtag_menu.sync_summary(state.hashtags)
+        await load_page()
+
     with layout.page_container(), layout.panel_card(size="fill"):
         with primitives.row(wrap=True, gap="sm", shrink=True, align="center"):
             search_input = primitives.text_input(
                 "Search",
                 placeholder="Keywords or #tags...",
                 grow=True,
+            )
+
+            hashtag_menu = components.HashtagDropdownFilter(
+                fetch_hashtags=fetch_hashtags_page,
+                selected_hashtags=lambda: state.hashtags.values,
+                match_mode=lambda: state.hashtags.match_mode,
+                on_toggle_hashtag=handle_toggle_hashtag,
+                on_mode_change=handle_mode_change,
+                on_clear_hashtags=handle_clear_hashtags,
+                page_size=ctx.config.storage.post_get_all_page_size,
             )
 
         components.PostTableHeader(

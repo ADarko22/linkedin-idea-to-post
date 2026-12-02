@@ -7,6 +7,7 @@ from linkedin_idea_to_post.adapters.persistence.sql_builders import (
     build_full_text_search_sql,
     build_get_all_posts_sql,
     build_hashtag_clusters_sql,
+    build_hashtags_sql,
     prepare_fts_expression,
 )
 from linkedin_idea_to_post.domain.embedding import TextEmbedding
@@ -14,6 +15,7 @@ from linkedin_idea_to_post.domain.insights import ClusterMode, ClusterQuery
 from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.query import (
     ClusterSortField,
+    HashtagQuery,
     MatchMode,
     MultiValueFilter,
     PostSortField,
@@ -215,6 +217,13 @@ def test_build_get_all_posts_sql_with_hashtags_and_sorting():
     assert "HAVING COUNT(DISTINCT ph.hashtag) = ?" in sql_and
     assert "json_extract(doc, '$.updated_at') DESC, id DESC" in sql_and
     assert params_and == ["ai", "ml", 2, 50, 0]
+
+
+def test_build_hashtags_sql():
+    query = HashtagQuery(hashtag_text="text")
+    sql, params = build_hashtags_sql(query)
+    assert "WHERE LOWER(hashtag) LIKE ?"
+    assert params == ("text%", 50, 0)
 
 
 def test_build_hashtag_clusters_sql_and_validation():

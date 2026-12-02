@@ -389,6 +389,12 @@ body.body--dark .li2p-btn-soft-positive {
   white-space: nowrap;
   text-align: center;
 }
+/* Fixed height prevents q-menu flex collapse and search-typing resize jitter */
+.li2p-hashtag-scroll {
+  height: 220px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
 """
 
 
@@ -398,6 +404,7 @@ class Props:
     OUTLINE_DENSE = "outline dense"
     TABS_HEADER = "dense no-caps active-color=primary indicator-color=primary"
     CSV_UPLOAD = "accept=.csv flat bordered"
+    TOGGLE_SOFT = "dense unelevated no-caps size=sm"
 
 
 class LayoutClass:
@@ -504,13 +511,16 @@ class LayoutClass:
     CLUSTER_LABEL = "li2p-cluster-label"
     ACCENT_MANUAL = "li2p-accent-manual"
     ACCENT_SUGGESTED = "li2p-accent-suggested"
+    TOGGLE_SOFT = "li2p-btn-soft"
     FILTER_MENU_CARD = "li2p-surface w-80 max-w-[92vw] p-3.5 gap-3"
     FILTER_MENU_SM = "li2p-surface w-64 max-w-[90vw] p-3 gap-2.5"
+    FILTER_MENU_DROPDOWN = "li2p-surface w-72 max-w-[92vw] p-2.5 gap-2"
     FILTER_SECTION_LABEL = (
         "text-[11px] font-semibold uppercase tracking-wider text-grey-6"
     )
     FILTER_CHECKBOX_GROUP = "w-full flex flex-wrap gap-x-3 gap-y-1"
     FILTER_DATE_GRID = "w-full grid grid-cols-2 gap-2"
+    HASHTAG_SCROLL_LIST = "li2p-hashtag-scroll w-full gap-1 pr-1"
     TABLE_HEADER = "li2p-table-header w-full px-3 py-1.5 shrink-0"
     TABLE_HEADER_LABEL = (
         "text-[11px] font-semibold uppercase tracking-wider text-grey-6"

@@ -14,6 +14,8 @@ CardSize = Literal["md", "sm", "fill", "compact", "interactive"]
 CardAccent = Literal["manual", "suggested"]
 ModalSize = Literal["md", "lg", "xl"]
 SplitRatio = Literal["equal", "2:3"]
+FilterMenuSize = Literal["sm", "md", "dropdown"]
+FilterMenuAnchor = Literal["left", "right"]
 
 _CARD_CLASS_MAP: dict[CardSize, str] = {
     "md": LayoutClass.CARD_MD,
@@ -183,9 +185,31 @@ def status_banner() -> tuple[ui.row, ui.label]:
     return banner, label
 
 
+_FILTER_MENU_SIZE_MAP: dict[FilterMenuSize, str] = {
+    "sm": LayoutClass.FILTER_MENU_SM,
+    "md": LayoutClass.FILTER_MENU_CARD,
+    "dropdown": LayoutClass.FILTER_MENU_DROPDOWN,
+}
+_FILTER_MENU_ANCHOR_MAP: dict[FilterMenuAnchor, str] = {
+    "left": "anchor='bottom left' self='top left'",
+    "right": "anchor='bottom right' self='top right'",
+}
+
+
 @contextmanager
-def filter_menu(*, size: Literal["sm", "md"] = "md") -> Generator[ui.menu, None, None]:
-    menu = ui.menu().props("anchor='bottom left' self='top left' fit")
-    cls = LayoutClass.FILTER_MENU_SM if size == "sm" else LayoutClass.FILTER_MENU_CARD
-    with menu, ui.column().classes(cls):
+def filter_menu(
+    *,
+    size: FilterMenuSize = "md",
+    anchor: FilterMenuAnchor = "left",
+    fit: bool = True,
+    no_focus: bool = False,
+) -> Generator[ui.menu, None, None]:
+    props = [_FILTER_MENU_ANCHOR_MAP[anchor]]
+    if fit:
+        props.append("fit")
+    if no_focus:
+        # Prevent QMenu from stealing focus away from embedded search inputs.
+        props.append("no-focus no-refocus")
+    menu = ui.menu().props(" ".join(props))
+    with menu, ui.column().classes(_FILTER_MENU_SIZE_MAP[size]):
         yield menu

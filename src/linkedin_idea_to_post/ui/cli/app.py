@@ -259,7 +259,7 @@ def insights(
 ) -> None:
     """Show post counts grouped by hashtag."""
     with _app_context() as app:
-        clusters = app.post_storage.get_hashtag_clusters(
+        clusters = app.post_storage.get_clusters(
             ClusterQuery(
                 sort_by=ClusterSortField.COUNT,
                 sort_direction=SortDirection(sort.lower()),
