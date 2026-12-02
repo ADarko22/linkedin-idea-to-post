@@ -122,3 +122,12 @@ def create_sqlite_connection(settings: PersistenceSettings) -> sqlite3.Connectio
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.executescript(_SCHEMA_SQL)
     return conn
+
+
+def close_sqlite_connection(conn: sqlite3.Connection) -> None:
+    """Close a SQLite connection, ignoring cross-thread shutdown errors."""
+    try:
+        conn.close()
+    except sqlite3.ProgrammingError:
+        # Connection belongs to another worker thread; drop reference so GC handles cleanup.
+        pass

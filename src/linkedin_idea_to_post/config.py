@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import os
+import tomllib
+from contextvars import ContextVar
 from pathlib import Path
+from typing import Any
 
 from platformdirs import user_data_path
 from pydantic import BaseModel, Field, SecretStr
+from pydantic.fields import FieldInfo
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -16,6 +20,9 @@ from linkedin_idea_to_post.domain import query, retrieval
 
 APP_NAME = "linkedin-idea-to-post"
 APP_DIR = user_data_path(APP_NAME, appauthor=False)
+_TOML_OVERRIDE: ContextVar[dict[str, Any] | None] = ContextVar(
+    "_TOML_OVERRIDE", default=None
+)
 
 
 def ensure_app_dirs(config: AppConfig) -> None:
@@ -24,13 +31,39 @@ def ensure_app_dirs(config: AppConfig) -> None:
     Path(config.embedding.local_model_path).parent.mkdir(parents=True, exist_ok=True)
 
 
-def resolve_config_path() -> Path:
+def resolve_config_path(explicit_path: Path | None = None) -> Path:
+    if explicit_path is not None:
+        return explicit_path
     if env_path := os.getenv("LI2P_CONFIG"):
         return Path(env_path).expanduser()
     config_toml = "config.toml"
-    if Path(config_toml).exists():
+    if Path(config_toml).is_file():
         return Path(config_toml).resolve()
     return APP_DIR / config_toml
+
+
+class _MappingSettingsSource(PydanticBaseSettingsSource):
+    def __init__(self, settings_cls: type[BaseSettings], data: dict[str, Any]) -> None:
+        super().__init__(settings_cls)
+        self._data = data
+
+    def get_field_value(
+        self, field: FieldInfo, field_name: str
+    ) -> tuple[Any, str, bool]:
+        return self._data.get(field_name), field_name, False
+
+    def __call__(self) -> dict[str, Any]:
+        return dict(self._data)
+
+
+def load_config_from_toml_text(raw_text: str) -> AppConfig:
+    """Parse TOML text into AppConfig while preserving environment variable overrides."""
+    parsed = tomllib.loads(raw_text)
+    token = _TOML_OVERRIDE.set(parsed)
+    try:
+        return AppConfig()
+    finally:
+        _TOML_OVERRIDE.reset(token)
 
 
 class PersistenceSettings(BaseModel):
@@ -80,11 +113,17 @@ class AppConfig(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
+        override_data = _TOML_OVERRIDE.get()
+        toml_source: PydanticBaseSettingsSource = (
+            _MappingSettingsSource(settings_cls, override_data)
+            if override_data is not None
+            else TomlConfigSettingsSource(settings_cls, toml_file=resolve_config_path())
+        )
         return (
             init_settings,
             env_settings,
             dotenv_settings,
-            TomlConfigSettingsSource(settings_cls, toml_file=resolve_config_path()),
+            toml_source,
         )
 
 
