@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from nicegui import ui
@@ -8,7 +8,6 @@ from nicegui import ui
 from linkedin_idea_to_post.app_context import AppContext
 from linkedin_idea_to_post.domain.insights import (
     ClusterMode,
-    ClusterQuery,
     TopicCluster,
 )
 from linkedin_idea_to_post.domain.query import SortDirection
@@ -115,14 +114,7 @@ def build_insights_tab(ctx: AppContext) -> None:
             state.next_cluster_posts_page()
             await load_cluster_modal_posts(state.active_cluster)
 
-    async def load_available_hashtags() -> None:
-        nonlocal syncing_controls
-        await run_blocking(
-            lambda: ctx.post_storage.get_clusters(ClusterQuery(limit=200, page=1))
-        )
-
     async def load_clusters() -> None:
-        await load_available_hashtags()
         clusters = await run_blocking(
             lambda: ctx.post_storage.get_clusters(state.build_cluster_query())
         )
@@ -140,19 +132,27 @@ def build_insights_tab(ctx: AppContext) -> None:
         state.reset_cluster_page()
         await load_clusters()
 
-    async def on_mode_change(e: Any) -> None:
+    def _sync_mode_select(mode_value: str) -> None:
         nonlocal syncing_controls
-        if syncing_controls:
-            return
+        syncing_controls = True
+        try:
+            mode_select.set_value(mode_value)
+        finally:
+            syncing_controls = False
+
+    def on_mode_change(e: Any) -> Awaitable[None] | None:
+        if syncing_controls or not e.value:
+            return None
         selected_mode = ClusterMode(e.value)
 
         # todo handle other clusters and remove this if
         if selected_mode != ClusterMode.HASHTAG:
             ui.notify("This clustering mode is coming soon.", type="info")
-            return
+            _sync_mode_select(state.mode.value)
+            return None
 
         state.set_mode(selected_mode)
-        await load_clusters()
+        return load_clusters()
 
     async def on_toggle_cluster_sort() -> None:
         direction = state.toggle_cluster_sort_direction()

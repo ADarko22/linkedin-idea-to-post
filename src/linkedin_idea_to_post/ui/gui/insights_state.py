@@ -7,7 +7,6 @@ from linkedin_idea_to_post.domain.insights import (
     ClusterQuery,
     TopicCluster,
 )
-from linkedin_idea_to_post.domain.post import Post
 from linkedin_idea_to_post.domain.query import (
     ClusterSortField,
     MatchMode,
@@ -19,7 +18,6 @@ from linkedin_idea_to_post.domain.query import (
 from linkedin_idea_to_post.domain.storage import PostGetQuery
 from linkedin_idea_to_post.ui.gui.helpers import (
     PostFilterValues,
-    apply_post_body_edit,
     parse_filter_date,
 )
 
@@ -30,7 +28,6 @@ DEFAULT_CLUSTER_POSTS_PAGE_SIZE = 20
 @dataclass
 class InsightsState:
     mode: ClusterMode = ClusterMode.HASHTAG
-    match_mode: MatchMode = MatchMode.OR
     filters: PostFilterValues = field(default_factory=PostFilterValues)
     cluster_sort_by: ClusterSortField = ClusterSortField.COUNT
     cluster_sort_direction: SortDirection = SortDirection.DESC
@@ -39,18 +36,10 @@ class InsightsState:
     cluster_posts_limit: int = DEFAULT_CLUSTER_POSTS_PAGE_SIZE
     cluster_posts_page: int = 1
     active_cluster: TopicCluster | None = None
-    active_post: Post | None = None
 
     def set_mode(self, mode: ClusterMode) -> None:
         self.mode = mode
         self.cluster_page = 1
-
-    def toggle_match_mode(self) -> MatchMode:
-        self.match_mode = (
-            MatchMode.AND if self.match_mode == MatchMode.OR else MatchMode.OR
-        )
-        self.cluster_page = 1
-        return self.match_mode
 
     def toggle_cluster_sort_direction(self) -> SortDirection:
         self.cluster_sort_direction = (
@@ -125,10 +114,3 @@ class InsightsState:
             limit=self.cluster_posts_limit,
             page=self.cluster_posts_page,
         )
-
-    def build_updated_post(self, raw_body: str) -> Post | None:
-        if self.active_post is None:
-            return None
-        updated = apply_post_body_edit(self.active_post, raw_body)
-        self.active_post = updated
-        return updated

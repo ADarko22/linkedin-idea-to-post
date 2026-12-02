@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.post import Post
 from linkedin_idea_to_post.domain.query import (
     MatchMode,
     MultiValueFilter,
@@ -12,7 +12,6 @@ from linkedin_idea_to_post.domain.query import (
 from linkedin_idea_to_post.domain.storage import PostGetQuery
 from linkedin_idea_to_post.ui.gui.helpers import (
     PostFilterValues,
-    apply_post_body_edit,
     parse_filter_date,
     toggle_post_sort,
 )
@@ -31,23 +30,6 @@ class PostsState:
     hashtags: MultiValueFilter[str] = field(default_factory=MultiValueFilter)
     sort_by: PostSortField = PostSortField.CREATED_AT
     sort_direction: SortDirection = SortDirection.DESC
-    active_post: Post | None = None
-
-    @property
-    def origins(self) -> list[str]:
-        return [o.value for o in self.filters.origins]
-
-    @origins.setter
-    def origins(self, values: list[str]) -> None:
-        self.filters.origins = [PostOrigin(v) for v in values]
-
-    @property
-    def statuses(self) -> list[str]:
-        return [s.value for s in self.filters.statuses]
-
-    @statuses.setter
-    def statuses(self, values: list[str]) -> None:
-        self.filters.statuses = [PostStatus(v) for v in values]
 
     def set_limit(self, raw_limit: int | float | None) -> int:
         self.limit = max(MIN_PAGE_SIZE, int(raw_limit or DEFAULT_PAGE_SIZE))
@@ -131,8 +113,3 @@ class PostsState:
             if needle in p.body.lower()
             or any(needle in tag.lower() for tag in p.hashtags)
         ]
-
-    def build_updated_post(self, raw_body: str) -> Post | None:
-        if self.active_post is None:
-            return None
-        return apply_post_body_edit(self.active_post, raw_body)

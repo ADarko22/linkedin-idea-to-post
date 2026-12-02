@@ -3,11 +3,10 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
-import pytest
-
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.query import MatchMode, PostSortField, SortDirection
 from linkedin_idea_to_post.ui.gui.helpers import PostFilterValues
-from linkedin_idea_to_post.ui.gui.posts_state import PostsState
+from linkedin_idea_to_post.ui.gui.posts_state import DEFAULT_PAGE_SIZE, PostsState
 
 
 def _make_post(
@@ -75,29 +74,7 @@ def test_posts_state_filter_posts_matches_body_and_hashtags() -> None:
     assert state.filter_posts([p1, p2]) == [p1, p2]
 
 
-def test_posts_state_build_updated_post_transitions_ai_draft_to_ai_edit() -> None:
-    draft = _make_post(
-        1,
-        body="Old text",
-        origin=PostOrigin.AI_DRAFT,
-        status=PostStatus.DRAFT,
-    )
-    state = PostsState(active_post=draft)
-
-    updated = state.build_updated_post("New body with #testing #python")
-    assert updated is not None
-    assert updated.body == "New body with #testing #python"
-    assert updated.word_count == 5
-    assert updated.origin == PostOrigin.AI_EDIT
-    assert updated.hashtags == {"testing", "python"}
-
-    with pytest.raises(ValueError, match="cannot be empty"):
-        state.build_updated_post("   ")
-
-
 def test_posts_state_toggle_sort_resets_page_and_updates_query() -> None:
-    from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
-
     state = PostsState(page=3)
     assert state.sort_by == PostSortField.CREATED_AT
     assert state.sort_direction == SortDirection.DESC
@@ -118,8 +95,6 @@ def test_posts_state_toggle_sort_resets_page_and_updates_query() -> None:
 
 
 def test_posts_state_hashtag_selection_mode_and_clear() -> None:
-    from linkedin_idea_to_post.domain.query import MatchMode
-
     state = PostsState(page=3)
 
     state.set_hashtag_selected("python", True)
@@ -153,3 +128,11 @@ def test_posts_state_hashtag_selection_mode_and_clear() -> None:
     state.next_page()
     state.clear_hashtags()
     assert state.page == 2
+
+
+def test_posts_state_set_limit_defaults_and_clamps() -> None:
+    state = PostsState()
+    assert state.set_limit(None) == DEFAULT_PAGE_SIZE
+    assert state.set_limit(0) == DEFAULT_PAGE_SIZE
+    assert state.set_limit(-5) == 1
+    assert state.set_limit(35.0) == 35

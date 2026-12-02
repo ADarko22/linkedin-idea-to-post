@@ -1,30 +1,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from uuid import uuid4
-
-import pytest
 
 from linkedin_idea_to_post.domain.insights import ClusterMode
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.query import MatchMode, SortDirection
 from linkedin_idea_to_post.ui.gui.components import cluster_size_tier
 from linkedin_idea_to_post.ui.gui.helpers import PostFilterValues
 from linkedin_idea_to_post.ui.gui.insights_state import InsightsState
-
-
-def _make_post(body: str = "Hello #ai", status: PostStatus = PostStatus.DRAFT) -> Post:
-    now = datetime(2026, 1, 1, tzinfo=UTC)
-    return Post(
-        id=str(uuid4()),
-        body=body,
-        url=None,
-        hashtags=[],
-        origin=PostOrigin.AI_DRAFT,
-        status=status,
-        created_at=now,
-        updated_at=now,
-    )
 
 
 def test_insights_state_defaults_and_queries() -> None:
@@ -49,14 +32,17 @@ def test_insights_state_defaults_and_queries() -> None:
     )
 
 
-def test_match_mode_and_sort_toggles() -> None:
+def test_sort_toggle_resets_cluster_page() -> None:
     state = InsightsState(cluster_page=2)
 
-    assert state.toggle_match_mode() == MatchMode.AND
-    assert state.cluster_page == 1
-
     assert state.toggle_cluster_sort_direction() == SortDirection.ASC
+    assert state.cluster_page == 1
     assert state.build_cluster_query().sort_direction == SortDirection.ASC
+
+    state.next_cluster_page()
+    state.set_mode(ClusterMode.SEMANTIC)
+    assert state.mode == ClusterMode.SEMANTIC
+    assert state.cluster_page == 1
 
 
 def test_cluster_and_cluster_posts_pagination() -> None:
@@ -105,22 +91,6 @@ def test_build_cluster_posts_query_propagates_filters_and_normalizes_key() -> No
     assert query.created_to == datetime(2026, 2, 10, 23, 59, 59, 999999, tzinfo=UTC)
     assert query.limit == 15
     assert query.page == 2
-
-
-def test_build_updated_post() -> None:
-    state = InsightsState()
-    assert state.build_updated_post("anything") is None
-
-    post = _make_post("Old body")
-    state.active_post = post
-    updated = state.build_updated_post("  New body  ")
-    assert updated is not None
-    assert updated.body == "New body"
-    assert updated.origin == PostOrigin.AI_EDIT
-    assert state.active_post == updated
-
-    with pytest.raises(ValueError, match="empty"):
-        state.build_updated_post("   ")
 
 
 def test_cluster_size_tier() -> None:

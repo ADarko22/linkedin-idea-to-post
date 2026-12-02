@@ -2,27 +2,24 @@ from __future__ import annotations
 
 import asyncio
 import html
-import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Literal, TypeVar
+from typing import Literal
 
 from linkedin_idea_to_post.domain.post import (
     Post,
     PostOrigin,
     PostStatus,
-    count_words,
 )
 from linkedin_idea_to_post.domain.post_helpers import (
-    extract_hashtags,
+    apply_post_body_edit as apply_post_body_edit,  # Compatibility re-export for GUI callers until Track 2 split.
+)
+from linkedin_idea_to_post.domain.post_helpers import (
+    split_body_urls,
     toggle_unicode_style,
 )
 from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
-
-T = TypeVar("T")
-
-_URL_PATTERN = re.compile(r"https?://[^\s<>\"')\]]+")
 
 
 async def run_blocking[T](fn: Callable[[], T]) -> T:
@@ -33,23 +30,15 @@ async def run_blocking[T](fn: Callable[[], T]) -> T:
 def render_formatted_body_html(body: str) -> str:
     """Render LinkedIn-formatted plain text as safe HTML with clickable links."""
     parts: list[str] = []
-    last_end = 0
-    for match in _URL_PATTERN.finditer(body):
-        start, end = match.span()
-        if start > last_end:
-            parts.append(html.escape(body[last_end:start], quote=True))
-        url = match.group(0).rstrip(".,;:!?")
-        trailing = match.group(0)[len(url) :]
-        escaped_url = html.escape(url, quote=True)
-        parts.append(
-            f'<a href="{escaped_url}" target="_blank" '
-            f'rel="noopener noreferrer" class="li2p-link">{escaped_url}</a>'
-        )
-        if trailing:
-            parts.append(html.escape(trailing, quote=True))
-        last_end = end
-    if last_end < len(body):
-        parts.append(html.escape(body[last_end:], quote=True))
+    for is_url, segment in split_body_urls(body):
+        escaped = html.escape(segment, quote=True)
+        if is_url:
+            parts.append(
+                f'<a href="{escaped}" target="_blank" '
+                f'rel="noopener noreferrer" class="li2p-link">{escaped}</a>'
+            )
+        else:
+            parts.append(escaped)
     return "".join(parts)
 
 
@@ -91,24 +80,6 @@ def format_word_count(post: Post, *, compact: bool = True) -> str:
         return f"{post.word_count}w"
     unit = "word" if post.word_count == 1 else "words"
     return f"{post.word_count} {unit}"
-
-
-def apply_post_body_edit(post: Post, raw_body: str) -> Post:
-    body = raw_body.strip()
-    if not body:
-        raise ValueError("Post content cannot be empty.")
-    post_origin = (
-        PostOrigin.AI_EDIT if post.origin == PostOrigin.AI_DRAFT else post.origin
-    )
-    return post.model_copy(
-        update={
-            "body": body,
-            "hashtags": extract_hashtags(body),
-            "word_count": count_words(body),
-            "origin": post_origin,
-            "updated_at": datetime.now(UTC),
-        }
-    )
 
 
 def parse_filter_date(raw: str | None, *, end_of_day: bool = False) -> datetime | None:
@@ -164,30 +135,3 @@ def toggle_post_sort(
         )
         return target_by, next_dir
     return target_by, SortDirection.DESC
-
-
-def sort_and_filter_posts(
-    posts: list[Post],
-    *,
-    filters: PostFilterValues,
-    sort_by: PostSortField = PostSortField.CREATED_AT,
-    sort_direction: SortDirection = SortDirection.DESC,
-) -> list[Post]:
-    date_from = parse_filter_date(filters.date_from, end_of_day=False)
-    date_to = parse_filter_date(filters.date_to, end_of_day=True)
-    result = [
-        p
-        for p in posts
-        if (not filters.origins or p.origin in filters.origins)
-        and (not filters.statuses or p.status in filters.statuses)
-        and (date_from is None or p.created_at >= date_from)
-        and (date_to is None or p.created_at <= date_to)
-    ]
-    reverse = sort_direction == SortDirection.DESC
-    if sort_by == PostSortField.WORD_COUNT:
-        result.sort(key=lambda p: (p.word_count, p.created_at), reverse=reverse)
-    elif sort_by == PostSortField.UPDATED_AT:
-        result.sort(key=lambda p: p.updated_at, reverse=reverse)
-    else:
-        result.sort(key=lambda p: p.created_at, reverse=reverse)
-    return result
