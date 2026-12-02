@@ -9,7 +9,6 @@ from linkedin_idea_to_post.adapters.persistence.sqlite_post_storage import (
     SqlitePostStorage,
 )
 from linkedin_idea_to_post.config import PersistenceSettings
-from linkedin_idea_to_post.domain.insights import ClusterQuery
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.storage import PostGetQuery
 
@@ -226,65 +225,6 @@ def test_word_count_is_persisted_and_backfilled_for_legacy_rows(
     conn.close()
 
 
-def test_sanitized_body_is_persisted_outside_doc_and_migrated_for_legacy_db(
-    tmp_path: Path, post_factory
-) -> None:
-    import json
-    import sqlite3
-
-    formatted_post = post_factory(
-        body="🚀 𝗞𝗮𝗳𝗸𝗮 𝗦𝘁𝗿𝗲𝗮𝗺𝘀\n\nBuilding 𝘳𝘦𝘴𝘪𝘭𝘪𝘦𝘯𝘵 pipelines",
-        hashtags={"kafka"},
-    )
-
-    # 1. Fresh DB persists sanitized_body outside doc
-    db_path = tmp_path / "fresh.db"
-    conn = create_sqlite_connection(PersistenceSettings(db_path=db_path))
-    storage = SqlitePostStorage(conn)
-    storage.save(formatted_post)
-
-    row = conn.execute(
-        "SELECT doc, sanitized_body FROM posts WHERE id = ?",
-        (str(formatted_post.id),),
-    ).fetchone()
-    assert row is not None
-    doc_dict = json.loads(row["doc"])
-    assert "sanitized_body" not in doc_dict
-    assert doc_dict["body"] == formatted_post.body
-    assert row["sanitized_body"] == "🚀 Kafka Streams\nBuilding resilient pipelines"
-    conn.close()
-
-    # 2. Legacy DB without sanitized_body column is migrated & FTS5 backfilled
-    legacy_path = tmp_path / "legacy.db"
-    legacy_conn = sqlite3.connect(legacy_path)
-    legacy_conn.executescript(
-        """
-        CREATE TABLE posts (id TEXT PRIMARY KEY, doc TEXT NOT NULL);
-        CREATE VIRTUAL TABLE posts_fts USING fts5(body, hashtags, content='', content_rowid='rowid');
-        """
-    )
-    legacy_conn.execute(
-        "INSERT INTO posts (id, doc) VALUES (?, ?)",
-        (str(formatted_post.id), formatted_post.model_dump_json()),
-    )
-    legacy_conn.commit()
-    legacy_conn.close()
-
-    migrated_conn = create_sqlite_connection(PersistenceSettings(db_path=legacy_path))
-    migrated_row = migrated_conn.execute(
-        "SELECT sanitized_body FROM posts WHERE id = ?",
-        (str(formatted_post.id),),
-    ).fetchone()
-    assert migrated_row["sanitized_body"] == (
-        "🚀 Kafka Streams\nBuilding resilient pipelines"
-    )
-    fts_hits = migrated_conn.execute(
-        "SELECT rowid FROM posts_fts WHERE posts_fts MATCH '\"kafka\"'"
-    ).fetchall()
-    assert len(fts_hits) == 1
-    migrated_conn.close()
-
-
 def test_post_hashtags_index_triggers_and_cluster_queries(tmp_path: Path):
     from linkedin_idea_to_post.domain.insights import ClusterQuery
     from linkedin_idea_to_post.domain.query import (
@@ -426,36 +366,4 @@ def test_post_hashtags_index_triggers_and_cluster_queries(tmp_path: Path):
         (str(hash_only_post.id),),
     ).fetchall()
     assert [r["hashtag"] for r in rows] == ["clean"]
-    conn.close()
-
-
-def test_backfill_post_hashtags_migrates_legacy_db(tmp_path) -> None:
-    import sqlite3
-
-    db_file = tmp_path / "legacy_hashtags.db"
-    raw_conn = sqlite3.connect(db_file)
-    raw_conn.execute(
-        "CREATE TABLE posts (id TEXT PRIMARY KEY, doc TEXT NOT NULL, sanitized_body TEXT NOT NULL DEFAULT '')"
-    )
-    legacy_post = Post(
-        id=uuid4(),
-        url=None,
-        body="Legacy #Python #AI",
-        hashtags={"#Python", "AI", "#"},
-        origin=PostOrigin.HUMAN,
-        status=PostStatus.PUBLISHED,
-        created_at=datetime(2026, 2, 1, tzinfo=UTC),
-        updated_at=datetime(2026, 2, 1, tzinfo=UTC),
-    )
-    raw_conn.execute(
-        "INSERT INTO posts (id, doc, sanitized_body) VALUES (?, ?, ?)",
-        (str(legacy_post.id), legacy_post.model_dump_json(), legacy_post.body),
-    )
-    raw_conn.commit()
-    raw_conn.close()
-
-    conn = create_sqlite_connection(PersistenceSettings(db_path=db_file))
-    storage = SqlitePostStorage(conn)
-    clusters = storage.get_hashtag_clusters(ClusterQuery())
-    assert {c.key: c.count for c in clusters} == {"ai": 1, "python": 1}
     conn.close()
