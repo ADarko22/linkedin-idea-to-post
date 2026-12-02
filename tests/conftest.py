@@ -32,7 +32,7 @@ from linkedin_idea_to_post.domain.drafting import (
     KnowledgeSelection,
     VoiceSelection,
 )
-from linkedin_idea_to_post.domain.embedding import EmbeddingGenerator
+from linkedin_idea_to_post.domain.embedding import EmbeddingGenerator, TextEmbedding
 from linkedin_idea_to_post.domain.post import (
     Post,
     PostEmbedding,
@@ -129,11 +129,12 @@ CSVFactory = Callable[[Sequence[Sequence[str]]], Path]
 
 @pytest.fixture
 def create_csv_post_file(tmp_path: Path) -> CSVFactory:
-    """A factory fixture that generates a temporary CSV file from a list of rows."""
+    """A factory fixture that generates a unique temporary CSV file per call."""
+    file_counter = count(start=1)
 
     def _create_file(rows: Sequence[Sequence[str]]) -> Path:
-        # Create a unique file path inside pytest's managed temp directory
-        csv_file = tmp_path / "test_data.csv"
+        # Generate a distinct file per invocation so multi-file tests never collide.
+        csv_file = tmp_path / f"test_data_{next(file_counter)}.csv"
 
         with open(csv_file, mode="w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
@@ -179,6 +180,13 @@ class MockEmbeddingGenerator(EmbeddingGenerator):
             vector=[1.0, 2.0],
             created_at=post.created_at,
             updated_at=post.updated_at,
+        )
+
+    def embed_text(self, text: str) -> TextEmbedding:
+        return TextEmbedding(
+            embedding_model="fake",
+            dimensions=2,
+            vector=[1.0, 2.0],
         )
 
 
@@ -240,6 +248,21 @@ def unit_of_work(in_memory_db_connection) -> UnitOfWork:
 
 @pytest.fixture
 def in_memory_post_store_manager(
+    unit_of_work: UnitOfWork,
+    mock_embedding_generator: EmbeddingGenerator,
+    in_memory_post_storage: PostStorage,
+    in_memory_embedding_storage: PostEmbeddingStorage,
+) -> PostStoreManagementService:
+    return PostStoreManagementService(
+        unit_of_work=unit_of_work,
+        embedding_generator=mock_embedding_generator,
+        post_storage=in_memory_post_storage,
+        embedding_storage=in_memory_embedding_storage,
+    )
+
+
+@pytest.fixture
+def semantic_post_store_manager(
     unit_of_work: UnitOfWork,
     embedding_generator: EmbeddingGenerator,
     in_memory_post_storage: PostStorage,

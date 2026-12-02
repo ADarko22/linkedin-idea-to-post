@@ -5,7 +5,7 @@ import pytest
 from linkedin_idea_to_post.adapters.ai_workflow.crewai_draft_writer import (
     CrewaiDraftWriter,
 )
-from tests.fake_llm import FakeLLM
+from linkedin_idea_to_post.adapters.ai_workflow.llm_factory import PromptEchoLLM
 
 
 def _extract_tag(text: str, tag: str) -> str:
@@ -16,8 +16,8 @@ def _extract_tag(text: str, tag: str) -> str:
 
 @pytest.mark.slow
 def test_write_draft_structure(sample_draft_request) -> None:
-    # the FakeLLM is generating a content that contains merely the prompt that would be sent to the real LLM
-    draft_writer = CrewaiDraftWriter(FakeLLM())
+    # PromptEchoLLM echoes back the prompt that would be sent to the real LLM
+    draft_writer = CrewaiDraftWriter(PromptEchoLLM())
 
     draft = draft_writer.write(sample_draft_request)
     draft_content = draft.generated_content

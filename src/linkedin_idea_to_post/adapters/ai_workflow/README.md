@@ -20,7 +20,7 @@ sequenceDiagram
     User ->> Writer: write(DraftRequest)
     activate Writer
     Note over Writer: Prepare inputs
-    Writer ->> Crew: kickoff(input)
+    Writer ->> Crew: crew().kickoff(inputs=inputs)
     activate Crew
     Note over Crew: Run Write Agent workflow
     Crew ->> Writer: CrewOutput
@@ -37,11 +37,17 @@ sequenceDiagram
 
 The `CrewaiDraftWriter` class implements the `DraftWriter` contract using CrewAI to execute the writing workflow.
 
-| Method                                  | Description                                                                                       |
-|-----------------------------------------|---------------------------------------------------------------------------------------------------|
-| `write(request: DraftRequest) -> Draft` | Formats the voice examples, invokes the `WriterCrew`, and converts its raw output into a `Draft`. |
+| Method                                  | Description                                                                                                                      |
+|-----------------------------------------|----------------------------------------------------------------------------------------------------------------------------------|
+| `write(request: DraftRequest) -> Draft` | Formats voice and knowledge examples, invokes `WriterCrew`, converts Markdown output via `markdown_to_unicode`, returns `Draft`. |
 
 The writer receives an LLM instance through its constructor and passes it to the crew.
+
+#### The [prompt_helpers.py](prompt_helpers.py)
+
+Maps domain enums (`VoiceTuning`, `KnowledgeStance`) to LLM prompt instructions (`voice_tuning_instruction`,
+`knowledge_stance_instruction`) and formats `<example>` / `<reference>` XML blocks (`format_voice_examples`,
+`format_knowledge_examples`), keeping prompt copy out of the `domain` package.
 
 #### The [llm_factory.py](llm_factory.py)
 
@@ -67,7 +73,8 @@ The crew configuration is loaded from YAML files:
 ### External Boundaries
 
 1. [DraftWriter](../../domain/drafting.py) (from domain): the contract for generating a `Draft` from a `DraftRequest`.
-2. [DraftRequest](../../domain/drafting.py) and [Draft](../../domain/drafting.py) (from domain): the input and output models
+2. [DraftRequest](../../domain/drafting.py) and [Draft](../../domain/drafting.py) (from domain): the input and output
+   models
    defining the boundary of the drafting workflow.
 3. **CrewAI:** the framework used to define agents, tasks, and their execution.
 4. **LLM:** injected into `CrewaiDraftWriter` and passed to the `WriterCrew` to power the writing agent.

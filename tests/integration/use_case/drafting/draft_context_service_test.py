@@ -1,21 +1,31 @@
+from collections.abc import Callable
+
+import pytest
+
 from linkedin_idea_to_post.config import DraftingSettings
 from linkedin_idea_to_post.domain.drafting import (
     DraftContext,
     KnowledgeSelection,
     VoiceSelection,
 )
-from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.embedding import EmbeddingGenerator
+from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.retrieval import PostRetriever
 from linkedin_idea_to_post.use_case.drafting.draft_context_service import (
     DraftContextService,
 )
+from linkedin_idea_to_post.use_case.post_management.post_post_management_service import (
+    PostStoreManagementService,
+)
 
 
+@pytest.mark.integration
 def test_create_draft_context(
-    embedding_generator,
-    in_memory_post_retriever,
-    post_factory,
-    in_memory_post_store_manager,
-):
+    embedding_generator: EmbeddingGenerator,
+    in_memory_post_retriever: PostRetriever,
+    post_factory: Callable[..., Post],
+    semantic_post_store_manager: PostStoreManagementService,
+) -> None:
     idea = "cats demanding 5am breakfast and yelling like furry bosses"
     target_word_count = 10
 
@@ -57,7 +67,7 @@ def test_create_draft_context(
         published_ai_drafted_post,
         draft_human_post,
     ]:
-        in_memory_post_store_manager.save_post(post)
+        semantic_post_store_manager.save_post(post)
 
     expected_draft_context = DraftContext(
         relevant_posts={

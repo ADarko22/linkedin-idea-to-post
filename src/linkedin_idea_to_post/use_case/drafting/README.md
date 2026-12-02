@@ -3,8 +3,9 @@
 This directory contains the orchestration logic for drafting a post from the user's idea, by preparing the context for
 the AI workflow and managing the Post creation and storage.
 
-The main class is [DraftService](draft_service.py) which orchestrates the `DraftWriter` in order to create a Post and
-store it in the app's storage.
+The main classes are [DraftContextService](draft_context_service.py), which builds the retrieval-augmented
+`DraftContext`, and [DraftService](draft_service.py), which orchestrates `DraftWriter` to generate a `Draft` from a
+`DraftRequest`.
 
 ## DraftContext Creation Sequence Diagram
 
@@ -44,8 +45,8 @@ sequenceDiagram
     Retriever ->> Drafter: list[ScoredPost]
     deactivate Retriever
     Note over Drafter: Rerank ScoredPost with Reciprocal Rank Fusion
-    Note over Drafter: Build DraftRequest with top-ranked voice examples and knowledge examples
-    Drafter ->> User: DraftRequest
+    Note over Drafter: Build DraftContext with top-ranked voice examples and knowledge examples
+    Drafter ->> User: DraftContext
     deactivate Drafter
 ```
 
@@ -73,40 +74,39 @@ sequenceDiagram
 
 ### The [DraftContextService](draft_context_service.py)
 
-The `DraftContextService` class, takes care of retrieving and ranking the most appropriate `Post` objects for building a
-`DraftContext`. It orchestrates `PostRetriever` searches and re-ranking algorithms.
+`DraftContextService` retrieves and ranks the most relevant `Post` objects for building a `DraftContext`. It accepts a
+`DraftingSettingsProtocol`, `EmbeddingGenerator`, and `PostRetriever`, keeping the use case decoupled from `config.py`.
 
-| Method                                                              | Description                                                                                                                       |
-|---------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
-| `create_context(idea: str, target_word_count: int) -> DraftContext` | Builds a `DraftContext` by retrieving appropriate `Post` objects via Full-Text Search Semantic Search, and Re-Ranking algorithms. |
+| Method                                                                    | Description                                                                                                                        |
+|---------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
+| `create_context(idea: str, target_word_count: int = 300) -> DraftContext` | Builds a `DraftContext` by retrieving appropriate `Post` objects via Full-Text Search, Semantic Search, and re-ranking algorithms. |
 
 ### The [DraftService](draft_service.py)
 
-The `DraftService` class, which orchestrate the drafting process of a `Post` from an 'idea' string and a `DraftContext.
+`DraftService` orchestrates generating a `Draft` from a `DraftRequest` via an injected `DraftWriter`.
 
-| Method                     | Description                                                                                                   |
-|----------------------------|---------------------------------------------------------------------------------------------------------------|
-| `draft(idea: str) -> Post` | Builds the knowledge for the `DraftWriter` and invokes it to generate a `Draft` and transform it to a `Post`. |
+| Method                                          | Description                                                                |
+|-------------------------------------------------|----------------------------------------------------------------------------|
+| `compose(draft_request: DraftRequest) -> Draft` | Delegates the `DraftRequest` to `DraftWriter.write` and returns a `Draft`. |
 
 ### [ranking.py](ranking.py)
 
-Provides pure functions for Re-Ranking `ScoredPost` based on more restrictive criteria:
+Provides pure functions for re-ranking candidate posts based on fused relevance and length proximity:
 
-| Function                                                                                                                                                     | Description                                                                                                                                                                                                |
-|--------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `reciprocal_rank_fusion(semantic_ranked_posts: list[UUID], fts_ranked_posts: list[UUID],, *) -> list[tupe[UUID,float]]`                                      | Implemets [Reciprocal Rank Fusion (RRF)](https://hyper.ai/en/wiki/29130) to re-rank posts by combining their both the Tull-Text rank and the Semantic rank, with a default preference for semantic scores. |
-| `rerank_by_word_count_proximity(scored_ids: list[tuple[UUID, float]], word_count_by_id: dict[UUID, int],target_word_count: int) -> list[tuple[UUID, float]]` | Implements a "normalization" of existing scores based on the proximity of to the tardget word count: the closer the better the score is adjusted.                                                          |
+| Function                                                                                                                                                      | Description                                                                                                                                                                   |
+|---------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `reciprocal_rank_fusion(semantic_ranked_ids: list[UUID], fts_ranked_ids: list[UUID], ...) -> list[tuple[UUID, float]]`                                        | Implements [Reciprocal Rank Fusion (RRF)](https://hyper.ai/en/wiki/29130) to combine Full-Text and Semantic rankings with a configurable semantic weight (`semantic_weight`). |
+| `rerank_by_word_count_proximity(scored_ids: list[tuple[UUID, float]], word_count_by_id: dict[UUID, int], target_word_count: int) -> list[tuple[UUID, float]]` | Adjusts candidate scores based on proximity to `target_word_count` (non-positive `target_word_count` leaves scores unchanged).                                                |
 
 ### External Boundaries
 
-1. [Post](../../domain/post.py) (from domain): the core entity across the application, created by the drafting process
-   and stored in via the persistence layer.
-    - [ScoredPost](../../domain/post.py): a `Post` with the score relative to the search strategy used for retrieval.
-2. [PostRetriever](../../domain/retrieval.py) (from domain): the protocol for advanced searches, i.e. full-text or
-   semantic, of `ScoredPost` objects.
-3. [PostStoreManagementService](../post_management/post_post_management_service.py) (from use case): the service for
-   atomically writing `Post` objects with their auto-generated `PostEmbedding` to storage.
-4. [DraftWriter](../../domain/drafting.py) (from domain): the protocol for the drafting logic, which transforms an '
-   idea' into a `Post`.
-    - [CrewaiDraftWriter](../../adapters/ai_workflow/crewai_draft_writer.py) (from ai_workflow): the agentic
-      implementation of `DraftWriter` contract.
+1. [Post](../../domain/post.py) and [ScoredPost](../../domain/post.py) (from domain): core post entities and scored
+   retrieval results used to populate `DraftContext`.
+2. [PostRetriever](../../domain/retrieval.py) (from domain): the protocol for full-text and semantic retrieval of
+   `ScoredPost` results.
+3. [EmbeddingGenerator](../../domain/embedding.py) (from domain): the protocol used to embed an idea string prior to
+   semantic retrieval.
+4. [DraftWriter](../../domain/drafting.py) (from domain): the protocol that transforms a `DraftRequest` into a `Draft`
+   (later converted into a `Post` by callers via `post_from_draft`).
+    - [CrewaiDraftWriter](../../adapters/ai_workflow/crewai_draft_writer.py) (from `ai_workflow`): the agentic
+      implementation of the `DraftWriter` contract.
