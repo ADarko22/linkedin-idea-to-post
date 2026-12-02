@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Awaitable, Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -8,7 +8,7 @@ from typing import Any, Literal
 from nicegui import ui
 
 from linkedin_idea_to_post.ui.gui import primitives, styles
-from linkedin_idea_to_post.ui.gui.styles import LayoutClass, Props
+from linkedin_idea_to_post.ui.gui.styles import LayoutClass, Props, ThemeColor
 
 CardSize = Literal["md", "sm", "fill", "compact", "interactive"]
 CardAccent = Literal["manual", "suggested"]
@@ -37,6 +37,31 @@ class TabSpec:
     build: Callable[[], None]
 
 
+@dataclass(frozen=True)
+class ModalHeader:
+    """Handles for updating a modal header's title, metadata, badge, or right actions."""
+
+    row: ui.row
+    title_label: ui.label
+    meta_label: ui.label | None
+    badge: ui.badge | None
+    actions_row: ui.row
+
+
+@dataclass(frozen=True)
+class PaginationBar:
+    """Handles for synchronizing a pagination bar from page state."""
+
+    label: ui.label
+    prev_btn: ui.button
+    next_btn: ui.button
+
+    def sync(self, page: int, *, can_prev: bool, can_next: bool) -> None:
+        self.label.set_text(f"Page {page}")
+        self.prev_btn.set_enabled(can_prev)
+        self.next_btn.set_enabled(can_next)
+
+
 def app_shell(title: str, icon: str, tabs: Sequence[TabSpec]) -> None:
     ui.add_css(styles.GLOBAL_CSS)
     ui.colors(
@@ -53,7 +78,7 @@ def app_shell(title: str, icon: str, tabs: Sequence[TabSpec]) -> None:
         with ui.element("header").classes(LayoutClass.APP_HEADER):
             with ui.row().classes(LayoutClass.APP_HEADER_INNER):
                 with primitives.row(full_width=False, shrink=True, gap="xs"):
-                    ui.icon(icon, size="xs", color="primary")
+                    primitives.icon(icon, size="xs", color=ThemeColor.PRIMARY)
                     ui.label(title).classes(LayoutClass.APP_TITLE)
 
                 with primitives.row(full_width=False, shrink=True, gap="sm"):
@@ -134,7 +159,7 @@ def key_value_card(title: str, entries: Sequence[tuple[str, str]] | str) -> ui.c
 
 def warning_expansion(title: str = "Errors") -> tuple[ui.expansion, ui.column]:
     exp = ui.expansion(title, icon="warning").classes(LayoutClass.WARNING_EXPANSION)
-    exp.props("dense")
+    exp.props(Props.DENSE)
     exp.set_visibility(False)
     with exp:
         inner = primitives.column(gap="xs")
@@ -165,12 +190,42 @@ def modal_header(
     title: str,
     on_close: Callable[..., Any],
     *,
+    icon: str | None = None,
+    meta: str | None = None,
+    badge_text: str | None = None,
+    badge_color: str = ThemeColor.MUTED,
+    show_meta: bool = False,
+    show_badge: bool = False,
     level: int = 1,
-) -> ui.row:
-    with primitives.row(justify="between") as row_widget:
-        primitives.heading(title, level=level)
-        primitives.icon_button("close", on_click=on_close)
-    return row_widget
+) -> ModalHeader:
+    with primitives.row(justify="between", shrink=True, no_wrap=True) as row_widget:
+        with ui.row().classes(LayoutClass.MODAL_HEADER_LEFT):
+            if icon:
+                primitives.icon(icon, size="sm", color=ThemeColor.PRIMARY)
+            title_label = primitives.heading(title, level=level)
+            meta_label = (
+                primitives.text(meta or "", tone="muted", shrink=True)
+                if (show_meta or meta is not None)
+                else None
+            )
+        with primitives.row(full_width=False, shrink=True, gap="xs", no_wrap=True):
+            badge = (
+                primitives.badge(badge_text or "", color=badge_color, shrink=True)
+                if (show_badge or badge_text is not None)
+                else None
+            )
+            # Keep custom actions before the close button so '×' stays rightmost.
+            actions_row = primitives.row(
+                full_width=False, shrink=True, gap="xs", no_wrap=True
+            )
+            primitives.icon_button("close", on_click=on_close)
+    return ModalHeader(
+        row=row_widget,
+        title_label=title_label,
+        meta_label=meta_label,
+        badge=badge,
+        actions_row=actions_row,
+    )
 
 
 def status_banner() -> tuple[ui.row, ui.label]:
@@ -183,6 +238,34 @@ def status_banner() -> tuple[ui.row, ui.label]:
             on_click=lambda: banner.set_visibility(False),
         )
     return banner, label
+
+
+def pagination_bar(
+    initial_text: str,
+    on_prev: Callable[..., Any],
+    on_next: Callable[..., Any],
+) -> PaginationBar:
+    with primitives.row(full_width=False, shrink=True, gap="xs", no_wrap=True):
+        prev_btn = primitives.icon_button(
+            "chevron_left", tooltip="Previous page", on_click=on_prev
+        )
+        page_label = primitives.text(initial_text, tone="mono", shrink=True)
+        next_btn = primitives.icon_button(
+            "chevron_right", tooltip="Next page", on_click=on_next
+        )
+    return PaginationBar(label=page_label, prev_btn=prev_btn, next_btn=next_btn)
+
+
+async def run_with_disabled[T](
+    buttons: Sequence[ui.button], fn: Callable[[], Awaitable[T]]
+) -> T:
+    for btn in buttons:
+        btn.disable()
+    try:
+        return await fn()
+    finally:
+        for btn in buttons:
+            btn.enable()
 
 
 _FILTER_MENU_SIZE_MAP: dict[FilterMenuSize, str] = {
@@ -206,10 +289,10 @@ def filter_menu(
 ) -> Generator[ui.menu, None, None]:
     props = [_FILTER_MENU_ANCHOR_MAP[anchor]]
     if fit:
-        props.append("fit")
+        props.append(Props.MENU_FIT)
     if no_focus:
         # Prevent QMenu from stealing focus away from embedded search inputs.
-        props.append("no-focus no-refocus")
+        props.append(Props.MENU_NO_FOCUS)
     menu = ui.menu().props(" ".join(props))
     with menu, ui.column().classes(_FILTER_MENU_SIZE_MAP[size]):
         yield menu

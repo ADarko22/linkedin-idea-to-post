@@ -7,6 +7,20 @@ COLOR_POSITIVE = "#6FA38D"
 COLOR_WARNING = "#C9A56B"
 COLOR_NEGATIVE = "#C47D82"
 
+
+class ThemeColor:
+    """Semantic Quasar theme color names used across GUI widgets."""
+
+    PRIMARY = "primary"
+    SECONDARY = "secondary"
+    POSITIVE = "positive"
+    WARNING = "warning"
+    NEGATIVE = "negative"
+    MUTED = "grey-7"
+    SUBTLE = "grey-6"
+    NEUTRAL_BADGE = "blue-grey"
+
+
 GLOBAL_CSS = """
 :root {
   --li2p-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -20,8 +34,20 @@ GLOBAL_CSS = """
   --li2p-text: #27272A;
   --li2p-text-secondary: #52525B;
   --li2p-text-muted: #8E8E98;
+  --li2p-link: #6B7FA6;
   --li2p-hover: rgba(107, 127, 166, 0.06);
   --li2p-accent-manual-bg: rgba(94, 155, 146, 0.06);
+  --li2p-accent-manual-border: rgba(94, 155, 146, 0.55);
+  --li2p-pill-pub-text: #4D8278;
+  --li2p-pill-pub-border: rgba(94, 155, 146, 0.28);
+  --li2p-pill-pub-bg: rgba(94, 155, 146, 0.09);
+  --li2p-pill-draft-text: #A6824B;
+  --li2p-pill-draft-border: rgba(201, 165, 107, 0.30);
+  --li2p-pill-draft-bg: rgba(201, 165, 107, 0.10);
+  --li2p-btn-soft-bg: rgba(107, 127, 166, 0.12);
+  --li2p-btn-soft-hover: rgba(107, 127, 166, 0.20);
+  --li2p-btn-soft-pos-bg: rgba(111, 163, 141, 0.14);
+  --li2p-btn-soft-pos-hover: rgba(111, 163, 141, 0.22);
   --li2p-banner-bg: rgba(111, 163, 141, 0.10);
   --li2p-banner-border: rgba(111, 163, 141, 0.26);
   --li2p-banner-text: #3F6E5B;
@@ -39,8 +65,20 @@ body.body--dark {
   --li2p-text: #E4E4E7;
   --li2p-text-secondary: #B4B4BC;
   --li2p-text-muted: #7E7E8A;
+  --li2p-link: #8CA0C9;
   --li2p-hover: rgba(255, 255, 255, 0.04);
   --li2p-accent-manual-bg: rgba(94, 155, 146, 0.09);
+  --li2p-accent-manual-border: rgba(94, 155, 146, 0.55);
+  --li2p-pill-pub-text: #8EC2B8;
+  --li2p-pill-pub-border: rgba(94, 155, 146, 0.34);
+  --li2p-pill-pub-bg: rgba(94, 155, 146, 0.14);
+  --li2p-pill-draft-text: #D8B77E;
+  --li2p-pill-draft-border: rgba(201, 165, 107, 0.34);
+  --li2p-pill-draft-bg: rgba(201, 165, 107, 0.14);
+  --li2p-btn-soft-bg: rgba(107, 127, 166, 0.18);
+  --li2p-btn-soft-hover: rgba(107, 127, 166, 0.28);
+  --li2p-btn-soft-pos-bg: rgba(111, 163, 141, 0.18);
+  --li2p-btn-soft-pos-hover: rgba(111, 163, 141, 0.28);
   --li2p-banner-bg: rgba(111, 163, 141, 0.10);
   --li2p-banner-border: rgba(111, 163, 141, 0.24);
   --li2p-banner-text: #A7D7C5;
@@ -156,7 +194,7 @@ body {
 }
 
 .li2p-accent-manual {
-  border-left: 2px solid rgba(94, 155, 146, 0.55) !important;
+  border-left: 2px solid var(--li2p-accent-manual-border) !important;
   background: var(--li2p-accent-manual-bg) !important;
 }
 .li2p-accent-suggested {
@@ -173,6 +211,13 @@ body {
   font-size: 13px;
   font-weight: 500;
   color: var(--li2p-text);
+}
+.li2p-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--li2p-text-muted);
 }
 .li2p-text-body {
   font-size: 13px;
@@ -229,14 +274,14 @@ body {
   background: var(--li2p-surface-subtle);
 }
 .li2p-pill-published {
-  color: #4D8278;
-  border-color: rgba(94, 155, 146, 0.28);
-  background: rgba(94, 155, 146, 0.09);
+  color: var(--li2p-pill-pub-text);
+  border-color: var(--li2p-pill-pub-border);
+  background: var(--li2p-pill-pub-bg);
 }
 .li2p-pill-draft {
-  color: #A6824B;
-  border-color: rgba(201, 165, 107, 0.30);
-  background: rgba(201, 165, 107, 0.10);
+  color: var(--li2p-pill-draft-text);
+  border-color: var(--li2p-pill-draft-border);
+  background: var(--li2p-pill-draft-bg);
 }
 .q-btn {
   border-radius: 7px !important;
@@ -248,21 +293,18 @@ body {
   border-color: var(--li2p-border) !important;
 }
 .li2p-btn-soft {
-  background: rgba(107, 127, 166, 0.12) !important;
+  background: var(--li2p-btn-soft-bg) !important;
   color: var(--li2p-text) !important;
 }
 .li2p-btn-soft:hover {
-  background: rgba(107, 127, 166, 0.20) !important;
+  background: var(--li2p-btn-soft-hover) !important;
 }
 .li2p-btn-soft-positive {
-  background: rgba(111, 163, 141, 0.14) !important;
-  color: #3F6E5B !important;
-}
-body.body--dark .li2p-btn-soft-positive {
-  color: #A7D7C5 !important;
+  background: var(--li2p-btn-soft-pos-bg) !important;
+  color: var(--li2p-banner-text) !important;
 }
 .li2p-btn-soft-positive:hover {
-  background: rgba(111, 163, 141, 0.22) !important;
+  background: var(--li2p-btn-soft-pos-hover) !important;
 }
 .li2p-hover-btn .block {
   max-width: 0;
@@ -318,7 +360,7 @@ body.body--dark .li2p-btn-soft-positive {
   line-height: 1.6;
 }
 .li2p-link {
-  color: #6B7FA6;
+  color: var(--li2p-link);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -363,7 +405,7 @@ body.body--dark .li2p-btn-soft-positive {
 }
 .li2p-cluster-circle-active {
   border: 2px solid var(--q-primary);
-  background: rgba(107, 127, 166, 0.16);
+  background: var(--li2p-btn-soft-bg);
 }
 .li2p-cluster-sm {
   width: 50px;
@@ -399,12 +441,27 @@ body.body--dark .li2p-btn-soft-positive {
 
 
 class Props:
+    DENSE = "dense"
+    ROUND = "round"
+    NO_CAPS = "no-caps"
+    FLAT = "flat"
+    OUTLINE = "outline"
+    OUTLINED = "outlined"
+    UNELEVATED = "unelevated"
+    CLEARABLE = "clearable"
+    STACK_LABEL = "stack-label"
+    TYPE_DATE = "type=date"
+    AUTOGROW = "autogrow"
+    USE_CHIPS = "use-chips"
+    OPTIONS_DENSE = "options-dense"
     FLAT_DENSE = "flat dense"
     OUTLINED_DENSE = "outlined dense"
     OUTLINE_DENSE = "outline dense"
     TABS_HEADER = "dense no-caps active-color=primary indicator-color=primary"
     CSV_UPLOAD = "accept=.csv flat bordered"
     TOGGLE_SOFT = "dense unelevated no-caps size=sm"
+    MENU_FIT = "fit"
+    MENU_NO_FOCUS = "no-focus no-refocus"
 
 
 class LayoutClass:
@@ -511,21 +568,32 @@ class LayoutClass:
     CLUSTER_LABEL = "li2p-cluster-label"
     ACCENT_MANUAL = "li2p-accent-manual"
     ACCENT_SUGGESTED = "li2p-accent-suggested"
+    FULL_WIDTH = "w-full"
+    FLEX_WRAP = "flex-wrap"
+    FLEX_NOWRAP = "flex-nowrap"
+    SHRINK_0 = "shrink-0"
+    GROW_COL = "col min-w-0"
+    GROW_FLEX = "flex-1 min-w-0"
+    CLICKABLE_PRIMARY = "cursor-pointer hover:text-primary"
+    CURSOR_POINTER = "cursor-pointer"
+    BREAK_ALL = "break-all"
+    BTN_SOFT = "li2p-btn-soft"
+    BTN_SOFT_POSITIVE = "li2p-btn-soft-positive"
+    BTN_HOVER = "li2p-hover-btn"
+    MODAL_HEADER_LEFT = "items-center gap-2 min-w-0"
     TOGGLE_SOFT = "li2p-btn-soft"
     FILTER_MENU_CARD = "li2p-surface w-80 max-w-[92vw] p-3.5 gap-3"
     FILTER_MENU_SM = "li2p-surface w-64 max-w-[90vw] p-3 gap-2.5"
     FILTER_MENU_DROPDOWN = "li2p-surface w-72 max-w-[92vw] p-2.5 gap-2"
-    FILTER_SECTION_LABEL = (
-        "text-[11px] font-semibold uppercase tracking-wider text-grey-6"
-    )
+    FILTER_SECTION_LABEL = "li2p-section-label"
     FILTER_CHECKBOX_GROUP = "w-full flex flex-wrap gap-x-3 gap-y-1"
     FILTER_DATE_GRID = "w-full grid grid-cols-2 gap-2"
     HASHTAG_SCROLL_LIST = "li2p-hashtag-scroll w-full gap-1 pr-1"
     TABLE_HEADER = "li2p-table-header w-full px-3 py-1.5 shrink-0"
-    TABLE_HEADER_LABEL = (
-        "text-[11px] font-semibold uppercase tracking-wider text-grey-6"
+    TABLE_HEADER_LABEL = "li2p-section-label"
+    TABLE_SORT_TRIGGER = (
+        "li2p-table-sort li2p-section-label inline-flex items-center gap-0.5"
     )
-    TABLE_SORT_TRIGGER = "li2p-table-sort inline-flex items-center gap-0.5 text-[11px] font-semibold uppercase tracking-wider text-grey-6"
     POST_COL_SELECT = "w-6 flex justify-center shrink-0"
     POST_COL_WORDS = "w-16 flex items-center justify-end gap-0.5 shrink-0"
     POST_COL_DATE = "w-28 flex items-center justify-end gap-0.5 shrink-0"

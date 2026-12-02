@@ -6,7 +6,7 @@ from typing import Any, Literal
 from nicegui import ui
 
 from linkedin_idea_to_post.ui.gui.formatting import render_formatted_body_html
-from linkedin_idea_to_post.ui.gui.styles import LayoutClass, Props
+from linkedin_idea_to_post.ui.gui.styles import LayoutClass, Props, ThemeColor
 
 Justify = Literal["start", "between", "end"]
 Align = Literal["center", "start", "baseline"]
@@ -72,13 +72,13 @@ def row(
         LayoutClass.GAP_CLASSES[gap],
     ]
     if full_width:
-        parts.append("w-full")
+        parts.append(LayoutClass.FULL_WIDTH)
     if wrap:
-        parts.append("flex-wrap")
+        parts.append(LayoutClass.FLEX_WRAP)
     if no_wrap:
-        parts.append("flex-nowrap")
+        parts.append(LayoutClass.FLEX_NOWRAP)
     if shrink:
-        parts.append("shrink-0")
+        parts.append(LayoutClass.SHRINK_0)
     return ui.row().classes(" ".join(parts))
 
 
@@ -93,9 +93,9 @@ def column(
         return ui.column().classes(LayoutClass.SCROLL_COLUMN)
     parts = [LayoutClass.GAP_CLASSES[gap]]
     if full_width:
-        parts.append("w-full")
+        parts.append(LayoutClass.FULL_WIDTH)
     if grow:
-        parts.append("col min-w-0")
+        parts.append(LayoutClass.GROW_COL)
     return ui.column().classes(" ".join(parts))
 
 
@@ -122,14 +122,27 @@ def text(
 ) -> ui.label:
     parts = [_TONE_MAP[tone]]
     if grow:
-        parts.append("flex-1 min-w-0")
+        parts.append(LayoutClass.GROW_FLEX)
     if shrink:
-        parts.append("shrink-0")
+        parts.append(LayoutClass.SHRINK_0)
     if clickable:
-        parts.append("cursor-pointer hover:text-primary")
+        parts.append(LayoutClass.CLICKABLE_PRIMARY)
     if break_all:
-        parts.append("break-all")
+        parts.append(LayoutClass.BREAK_ALL)
     return ui.label(value).classes(" ".join(parts))
+
+
+def icon(
+    name: str,
+    *,
+    size: str | None = None,
+    color: str | None = None,
+) -> ui.icon:
+    return ui.icon(name, size=size, color=color)
+
+
+def separator() -> ui.separator:
+    return ui.separator()
 
 
 def pill(value: str = "", *, tone: PillTone = "neutral") -> ui.label:
@@ -165,24 +178,24 @@ def button(
 ) -> ui.button:
     color_map: dict[ButtonVariant, str | None] = {
         "primary": None,
-        "secondary": "secondary",
+        "secondary": ThemeColor.SECONDARY,
         "positive": None,
         "outline": None,
         "flat": None,
-        "danger": "negative",
+        "danger": ThemeColor.NEGATIVE,
     }
     resolved_color = color if color is not None else color_map[variant]
-    props: list[str] = ["no-caps"]
+    props: list[str] = [Props.NO_CAPS]
     if dense:
-        props.append("dense")
+        props.append(Props.DENSE)
     if variant == "flat":
-        props.append("flat")
+        props.append(Props.FLAT)
     elif variant == "outline":
-        props.append("outline")
+        props.append(Props.OUTLINE)
     elif variant in ("primary", "positive") and color is None:
-        props.append("flat")
+        props.append(Props.FLAT)
     if unelevated and variant not in ("flat", "outline"):
-        props.append("unelevated")
+        props.append(Props.UNELEVATED)
     if size:
         props.append(f"size={size}")
 
@@ -190,11 +203,11 @@ def button(
     btn.props(" ".join(props))
     classes: list[str] = []
     if variant == "primary" and color is None:
-        classes.append("li2p-btn-soft")
+        classes.append(LayoutClass.BTN_SOFT)
     elif variant == "positive" and color is None:
-        classes.append("li2p-btn-soft-positive")
+        classes.append(LayoutClass.BTN_SOFT_POSITIVE)
     if hover_label:
-        classes.append("li2p-hover-btn")
+        classes.append(LayoutClass.BTN_HOVER)
     if classes:
         btn.classes(" ".join(classes))
     if tooltip:
@@ -205,19 +218,19 @@ def button(
 def icon_button(
     icon: str,
     *,
-    color: str = "grey-7",
+    color: str = ThemeColor.MUTED,
     size: str = "sm",
     on_click: Callable[..., Any] | None = None,
     tooltip: str | None = None,
     shrink: bool = False,
 ) -> ui.button:
     btn = ui.button("", icon=icon, on_click=on_click).props(
-        f"{Props.FLAT_DENSE} round size={size} color={color}"
+        f"{Props.FLAT_DENSE} {Props.ROUND} size={size} color={color}"
     )
     if tooltip:
         btn.tooltip(tooltip)
     if shrink:
-        btn.classes("shrink-0")
+        btn.classes(LayoutClass.SHRINK_0)
     return btn
 
 
@@ -232,16 +245,16 @@ def set_button_color(btn: ui.button, color: str) -> None:
 def badge(
     value: str = "",
     *,
-    color: str = "grey-7",
+    color: str = ThemeColor.MUTED,
     clickable: bool = False,
     shrink: bool = False,
 ) -> ui.badge:
     b = ui.badge(value, color=color)
     parts: list[str] = []
     if clickable:
-        parts.append("cursor-pointer")
+        parts.append(LayoutClass.CURSOR_POINTER)
     if shrink:
-        parts.append("shrink-0")
+        parts.append(LayoutClass.SHRINK_0)
     if parts:
         b.classes(" ".join(parts))
     return b
@@ -258,11 +271,13 @@ def text_input(
     clearable: bool = True,
     grow: bool = False,
 ) -> ui.input:
-    clear_prop = " clearable" if clearable else ""
-    cls = "col min-w-0" if grow else "w-full"
+    props = [Props.OUTLINED_DENSE]
+    if clearable:
+        props.append(Props.CLEARABLE)
+    cls = LayoutClass.GROW_COL if grow else LayoutClass.FULL_WIDTH
     return (
         ui.input(label=label, placeholder=placeholder)
-        .props(f"{Props.OUTLINED_DENSE}{clear_prop}")
+        .props(" ".join(props))
         .classes(cls)
     )
 
@@ -273,11 +288,13 @@ def date_input(
     value: str = "",
     clearable: bool = True,
 ) -> ui.input:
-    clear_prop = " clearable" if clearable else ""
+    props = [Props.OUTLINED_DENSE, Props.STACK_LABEL, Props.TYPE_DATE]
+    if clearable:
+        props.append(Props.CLEARABLE)
     return (
         ui.input(label=label or None, value=value)
-        .props(f"{Props.OUTLINED_DENSE} stack-label type=date{clear_prop}")
-        .classes("w-full")
+        .props(" ".join(props))
+        .classes(LayoutClass.FULL_WIDTH)
     )
 
 
@@ -292,11 +309,11 @@ def textarea(
     fill: bool = False,
     height: str | None = None,
 ) -> ui.textarea:
-    props = ["outlined", "dense"]
+    props = [Props.OUTLINED, Props.DENSE]
     if rows is not None:
         props.append(f"rows={rows}")
     if autogrow:
-        props.append("autogrow")
+        props.append(Props.AUTOGROW)
     if toml:
         cls = LayoutClass.TOML_EDITOR
     elif height is not None:
@@ -304,7 +321,7 @@ def textarea(
     elif fill:
         cls = LayoutClass.FILL_TEXTAREA
     else:
-        cls = "w-full"
+        cls = LayoutClass.FULL_WIDTH
     return (
         ui.textarea(label=label or None, placeholder=placeholder, value=value)
         .props(" ".join(props))
@@ -326,11 +343,11 @@ def select_input(
 ) -> ui.select:
     props = [Props.OUTLINED_DENSE]
     if use_chips:
-        props.append("use-chips")
+        props.append(Props.USE_CHIPS)
     if clearable:
-        props.append("clearable")
+        props.append(Props.CLEARABLE)
     if compact:
-        props.append("options-dense")
+        props.append(Props.OPTIONS_DENSE)
     sel = ui.select(
         options=options, value=value, multiple=multiple, label=label or None
     )
@@ -374,7 +391,7 @@ def csv_upload(label: str = "Choose Shares.csv") -> ui.upload:
 def checkbox(
     text: str = "", *, value: bool = False, compact: bool = False
 ) -> ui.checkbox:
-    cb = ui.checkbox(text=text, value=value).props("dense")
+    cb = ui.checkbox(text=text, value=value).props(Props.DENSE)
     if compact:
         cb.classes(LayoutClass.CHECKBOX_COMPACT)
     return cb
@@ -420,7 +437,7 @@ def table_header_row() -> ui.element:
 
 def table_header_label(value: str, *, grow: bool = False) -> ui.label:
     cls = (
-        f"{LayoutClass.TABLE_HEADER_LABEL} col min-w-0"
+        f"{LayoutClass.TABLE_HEADER_LABEL} {LayoutClass.GROW_COL}"
         if grow
         else LayoutClass.TABLE_HEADER_LABEL
     )
@@ -439,16 +456,16 @@ def table_sort_trigger(
     trigger.on("click", on_click)
     with trigger:
         ui.label(label)
-        icon = ui.icon("unfold_more", size="14px")
-    return trigger, icon
+        sort_icon = icon("unfold_more", size="14px")
+    return trigger, sort_icon
 
 
-def set_icon_name(icon: ui.icon, name: str) -> None:
-    icon.set_name(name)
+def set_icon_name(icon_widget: ui.icon, name: str) -> None:
+    icon_widget.set_name(name)
 
 
 def expansion(*, grow: bool = False) -> ui.expansion:
-    exp = ui.expansion().props("dense")
+    exp = ui.expansion().props(Props.DENSE)
     if grow:
         exp.classes(LayoutClass.EXPANSION_GROW)
     return exp

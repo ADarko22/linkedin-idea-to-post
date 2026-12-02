@@ -8,6 +8,7 @@ from typing import Literal
 
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.post_helpers import split_body_urls
+from linkedin_idea_to_post.ui.gui.styles import ThemeColor
 
 ORIGIN_LABELS: Mapping[PostOrigin, str] = MappingProxyType(
     {
@@ -52,7 +53,7 @@ def format_short_date(post: Post) -> str:
 
 def status_badge_color(status: PostStatus) -> str:
     """Return the semantic badge color token for a post status."""
-    return "positive" if status == PostStatus.PUBLISHED else "warning"
+    return ThemeColor.POSITIVE if status == PostStatus.PUBLISHED else ThemeColor.WARNING
 
 
 def format_post_badge(origin: PostOrigin, status: PostStatus) -> str:
