@@ -9,10 +9,11 @@ from linkedin_idea_to_post.app_context import AppContext
 from linkedin_idea_to_post.domain.insights import ClusterMode, TopicCluster
 from linkedin_idea_to_post.domain.query import SortDirection
 from linkedin_idea_to_post.ui.gui import (
-    components,
     formatting,
     layout,
+    post_cards,
     post_filters,
+    post_modals,
     primitives,
 )
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
@@ -43,7 +44,7 @@ def _render_clusters(
         max_count = max(counts)
         with primitives.cluster_grid():
             for cluster in clusters:
-                components.topic_cluster_card(
+                post_cards.topic_cluster_card(
                     cluster,
                     size_tier=formatting.cluster_size_tier(
                         cluster.count, min_count, max_count
@@ -61,7 +62,7 @@ def build_insights_tab(ctx: AppContext) -> None:
         if state.active_cluster is not None:
             await load_cluster_modal_posts(state.active_cluster)
 
-    post_modal = components.ManagedPostModal(ctx, on_mutated=refresh_after_mutation)
+    post_modal = post_modals.ManagedPostModal(ctx, on_mutated=refresh_after_mutation)
 
     def close_cluster_modal() -> None:
         state.active_cluster = None
@@ -95,7 +96,7 @@ def build_insights_tab(ctx: AppContext) -> None:
             can_prev=state.can_go_prev_cluster_posts(),
             can_next=state.can_go_next_cluster_posts(len(posts)),
         )
-        components.render_post_list(
+        post_cards.render_post_list(
             cluster_posts_box,
             posts,
             post_modal.open,

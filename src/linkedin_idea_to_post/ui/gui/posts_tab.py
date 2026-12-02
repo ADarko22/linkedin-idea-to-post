@@ -5,10 +5,11 @@ from nicegui import ui
 from linkedin_idea_to_post.app_context import AppContext
 from linkedin_idea_to_post.domain.query import HashtagQuery, MatchMode, PostSortField
 from linkedin_idea_to_post.ui.gui import (
-    components,
     hashtag_dropdown,
     layout,
+    post_cards,
     post_filters,
+    post_modals,
     primitives,
 )
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
@@ -39,14 +40,14 @@ def build_posts_tab(ctx: AppContext) -> None:
             can_prev=state.can_go_prev(),
             can_next=state.can_go_next(len(filtered)),
         )
-        components.render_post_list(
+        post_cards.render_post_list(
             list_container,
             filtered,
             post_modal.open,
             empty_message="No posts match the current search or filters.",
         )
 
-    post_modal = components.ManagedPostModal(ctx, on_mutated=load_page)
+    post_modal = post_modals.ManagedPostModal(ctx, on_mutated=load_page)
 
     async def on_filter_or_search() -> None:
         state.reset_page()

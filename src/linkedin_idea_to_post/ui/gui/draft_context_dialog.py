@@ -8,7 +8,7 @@ from linkedin_idea_to_post.app_context import AppContext
 from linkedin_idea_to_post.domain.drafting import KnowledgeStance, VoiceTuning
 from linkedin_idea_to_post.domain.post import Post
 from linkedin_idea_to_post.domain.storage import PostGetQuery
-from linkedin_idea_to_post.ui.gui import components, layout, primitives
+from linkedin_idea_to_post.ui.gui import layout, post_cards, post_modals, primitives
 from linkedin_idea_to_post.ui.gui.draft_context_state import (
     MAX_SEARCH,
     ContextItem,
@@ -17,6 +17,7 @@ from linkedin_idea_to_post.ui.gui.draft_context_state import (
     filter_search_matches,
 )
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
+from linkedin_idea_to_post.ui.gui.styles import ThemeColor
 
 
 class DraftContextDialog:
@@ -32,7 +33,7 @@ class DraftContextDialog:
         self._ctx = ctx
         self._state = state
         self._on_change = on_change
-        self._reader = components.PostReaderModal(
+        self._reader = post_modals.PostReaderModal(
             title="Post Content",
             size="md",
             blur="blur(3px)",
@@ -41,23 +42,25 @@ class DraftContextDialog:
 
         with layout.modal_dialog(size="xl") as (dialog, _):
             self._dialog = dialog
-            with primitives.row(justify="between", wrap=True):
-                with primitives.row(full_width=False, gap="xs"):
-                    ui.icon("tune", size="xs", color="primary")
-                    primitives.heading("Context", level=1)
-                with primitives.row(full_width=False, gap="xs"):
-                    self._v_badge = primitives.badge(
-                        f"Voice 0/{state.voice_limit}", color="blue-grey"
-                    )
-                    self._k_badge = primitives.badge(
-                        f"Knowledge 0/{state.knowledge_limit}", color="blue-grey"
-                    )
-                    primitives.button(
-                        "Done",
-                        icon="check",
-                        variant="positive",
-                        on_click=dialog.close,
-                    )
+            header = layout.modal_header(
+                "Context",
+                on_close=dialog.close,
+                icon="tune",
+            )
+            with header.actions_row:
+                self._v_badge = primitives.badge(
+                    f"Voice 0/{state.voice_limit}", color=ThemeColor.NEUTRAL_BADGE
+                )
+                self._k_badge = primitives.badge(
+                    f"Knowledge 0/{state.knowledge_limit}",
+                    color=ThemeColor.NEUTRAL_BADGE,
+                )
+                primitives.button(
+                    "Done",
+                    icon="check",
+                    variant="positive",
+                    on_click=dialog.close,
+                )
 
             self._search_input = primitives.text_input(
                 f"Search archive (up to {MAX_SEARCH})",
@@ -70,7 +73,7 @@ class DraftContextDialog:
             with primitives.scroll_box(height="xl"), primitives.column(gap="md"):
                 primitives.heading("Voices", level=2)
                 self._voices_box = primitives.column()
-                ui.separator()
+                primitives.separator()
                 primitives.heading("Knowledge", level=2)
                 self._knowledge_box = primitives.column()
 
@@ -92,11 +95,16 @@ class DraftContextDialog:
         self._v_badge.set_text(f"Voice {vs}/{self._state.voice_limit}")
         self._k_badge.set_text(f"Knowledge {ks}/{self._state.knowledge_limit}")
         primitives.set_badge_color(
-            self._v_badge, "warning" if vs >= self._state.voice_limit else "blue-grey"
+            self._v_badge,
+            ThemeColor.WARNING
+            if vs >= self._state.voice_limit
+            else ThemeColor.NEUTRAL_BADGE,
         )
         primitives.set_badge_color(
             self._k_badge,
-            "warning" if ks >= self._state.knowledge_limit else "blue-grey",
+            ThemeColor.WARNING
+            if ks >= self._state.knowledge_limit
+            else ThemeColor.NEUTRAL_BADGE,
         )
         self._on_change()
 
@@ -168,13 +176,13 @@ class DraftContextDialog:
                     sel.on_value_change(_on_enum_change)
                     primitives.icon_button(
                         "delete",
-                        color="negative",
+                        color=ThemeColor.NEGATIVE,
                         tooltip="Remove",
                         shrink=True,
                         on_click=lambda _, t=target: self._on_remove_item(t),
                     )
 
-                components.context_post_card(
+                post_cards.context_post_card(
                     item.post,
                     selected=item.selected,
                     on_toggle=_toggle,
@@ -245,7 +253,7 @@ class DraftContextDialog:
         )
         with self._search_box:
             for post in matches:
-                components.search_result_card(
+                post_cards.search_result_card(
                     post,
                     on_preview=self._open_reader,
                     on_add_voice=lambda p: self._add_manual(p, "voice"),

@@ -108,6 +108,21 @@ class PostFilterValues:
         )
 
 
+def find_textarea_js(editor_id: int) -> str:
+    """Build JS resolving the underlying HTML textarea element for a NiceGUI textarea."""
+    return (
+        f"const comp = getElement({editor_id}); "
+        "const el = comp?.$refs?.qRef?.$refs?.input "
+        "|| comp?.$refs?.qRef?.$el?.querySelector('textarea') "
+        f"|| document.getElementById('c{editor_id}')?.querySelector('textarea');"
+    )
+
+
+def utf16_offset(text: str, codepoint_index: int) -> int:
+    """Convert Python codepoint offset to UTF-16 code-unit offset for DOM selections."""
+    return len(text[: max(0, codepoint_index)].encode("utf-16-le")) // 2
+
+
 def toggle_post_sort(
     current_by: PostSortField,
     current_dir: SortDirection,

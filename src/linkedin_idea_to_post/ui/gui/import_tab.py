@@ -5,7 +5,7 @@ from pathlib import Path
 from nicegui import events, ui
 
 from linkedin_idea_to_post.app_context import AppContext
-from linkedin_idea_to_post.ui.gui import components, layout, primitives
+from linkedin_idea_to_post.ui.gui import layout, post_cards, primitives
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.import_state import ImportState
 from linkedin_idea_to_post.use_case.linkedin_ingestion.model import (
@@ -81,7 +81,7 @@ def build_import_tab(ctx: AppContext) -> None:
             errors_expansion, errors_box = layout.warning_expansion(
                 "Parsing & Mapping Errors"
             )
-            ui.separator()
+            primitives.separator()
             posts_box = primitives.column(scroll=True)
 
     def reset_view(banner_message: str | None = None) -> None:
@@ -123,7 +123,7 @@ def build_import_tab(ctx: AppContext) -> None:
                 def _on_toggle(checked: bool, _cb: ui.checkbox, i: int = idx) -> None:
                     state.toggle(i, checked)
 
-                _, cb = components.expandable_post_card(
+                _, cb = post_cards.expandable_post_card(
                     post,
                     selected=idx in state.selected_indices,
                     on_toggle=_on_toggle,
@@ -179,7 +179,7 @@ def build_import_tab(ctx: AppContext) -> None:
             state.set_prepared(prepared)
             show_preview(prepared)
 
-        await components.run_with_disabled([parse_btn], _parse)
+        await layout.run_with_disabled([parse_btn], _parse)
 
     async def on_import() -> None:
         selected = state.selected_posts()
@@ -201,7 +201,7 @@ def build_import_tab(ctx: AppContext) -> None:
             ui.notify(msg, type="positive")
             reset_view(msg)
 
-        await components.run_with_disabled([import_btn, cancel_btn], _import)
+        await layout.run_with_disabled([import_btn, cancel_btn], _import)
 
     def on_select_all() -> None:
         state.select_all()

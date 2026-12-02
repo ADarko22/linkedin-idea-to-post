@@ -9,7 +9,7 @@ from linkedin_idea_to_post.domain.drafting import (
     DraftRequest,
 )
 from linkedin_idea_to_post.domain.post import PostStatus
-from linkedin_idea_to_post.ui.gui import components, layout, primitives
+from linkedin_idea_to_post.ui.gui import editor_toolbar, layout, primitives
 from linkedin_idea_to_post.ui.gui.draft_context_dialog import DraftContextDialog
 from linkedin_idea_to_post.ui.gui.draft_context_state import DraftContextState
 from linkedin_idea_to_post.ui.gui.draft_history_state import (
@@ -20,6 +20,7 @@ from linkedin_idea_to_post.ui.gui.draft_history_state import (
     DraftHistoryState,
 )
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
+from linkedin_idea_to_post.ui.gui.styles import ThemeColor
 
 
 def build_draft_tab(ctx: AppContext) -> None:
@@ -37,7 +38,9 @@ def build_draft_tab(ctx: AppContext) -> None:
         ctx_chip.set_text(
             f"{vs}/{ctx_state.voice_limit} V · {ks}/{ctx_state.knowledge_limit} K"
         )
-        primitives.set_badge_color(ctx_chip, "primary" if (vs + ks) else "blue-grey")
+        primitives.set_badge_color(
+            ctx_chip, ThemeColor.PRIMARY if (vs + ks) else ThemeColor.NEUTRAL_BADGE
+        )
 
     with layout.page_container(), layout.split_workspace(ratio="2:3"):
         with layout.panel_card(size="fill"):
@@ -46,11 +49,11 @@ def build_draft_tab(ctx: AppContext) -> None:
                 with primitives.row(full_width=False, gap="xs", shrink=True):
                     ctx_chip = primitives.badge(
                         f"0/{ctx_state.voice_limit} V · 0/{ctx_state.knowledge_limit} K",
-                        color="blue-grey",
+                        color=ThemeColor.NEUTRAL_BADGE,
                         clickable=True,
                     )
                     tune_btn = primitives.icon_button(
-                        "tune", color="primary", tooltip="Tune Context"
+                        "tune", color=ThemeColor.PRIMARY, tooltip="Tune Context"
                     )
 
             ctx_dialog = DraftContextDialog(ctx, ctx_state, on_change=sync_chip)
@@ -105,7 +108,7 @@ def build_draft_tab(ctx: AppContext) -> None:
                         tooltip="Copy draft to Idea",
                     )
                     use_idea_btn.set_enabled(False)
-                    components.formatting_toolbar(editor)
+                    editor_toolbar.formatting_toolbar(editor)
                 with primitives.row(full_width=False, gap="xs", shrink=True):
                     save_draft_btn = primitives.button(
                         "Draft",
@@ -176,7 +179,7 @@ def build_draft_tab(ctx: AppContext) -> None:
             ctx_dialog.refresh()
             ctx_dialog.open()
 
-        await components.run_with_disabled([build_btn], _build)
+        await layout.run_with_disabled([build_btn], _build)
 
     async def on_generate() -> None:
         idea = (idea_area.value or "").strip()
@@ -214,7 +217,7 @@ def build_draft_tab(ctx: AppContext) -> None:
                 sync_status()
                 ui.notify(f"Unexpected error: {exc}", type="negative")
 
-        await components.run_with_disabled([gen_btn, build_btn], _generate)
+        await layout.run_with_disabled([gen_btn, build_btn], _generate)
 
     def on_use_idea() -> None:
         txt = (editor.value or "").strip()
@@ -241,7 +244,7 @@ def build_draft_tab(ctx: AppContext) -> None:
             sync_status()
             ui.notify(f"Saved ({saved_label}).", type="positive")
 
-        await components.run_with_disabled([save_draft_btn, save_pub_btn], _save)
+        await layout.run_with_disabled([save_draft_btn, save_pub_btn], _save)
 
     build_btn.on_click(on_build)
     gen_btn.on_click(on_generate)
