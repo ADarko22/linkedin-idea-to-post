@@ -5,18 +5,23 @@ from pathlib import Path
 from nicegui import ui
 
 from linkedin_idea_to_post.app_context import AppContext
+from linkedin_idea_to_post.config import (
+    load_config_from_toml_text,
+    resolve_config_path,
+)
 from linkedin_idea_to_post.ui.gui import layout, primitives
 from linkedin_idea_to_post.ui.gui.config_state import (
     ConfigState,
     format_config_value,
-    parse_and_validate_toml,
 )
 
 
-def _render_sections(sections_box: ui.column, state: ConfigState) -> None:
+def _render_sections(
+    sections_box: ui.column, ctx: AppContext, state: ConfigState
+) -> None:
     sections_box.clear()
     with sections_box:
-        for section_name, section_val in state.config_sections().items():
+        for section_name, section_val in state.config_sections(ctx.config).items():
             name = str(section_name)
             if isinstance(section_val, dict):
                 entries: list[tuple[str, str]] | str = [
@@ -36,7 +41,12 @@ def _render_sections(sections_box: ui.column, state: ConfigState) -> None:
 
 
 def build_config_tab(ctx: AppContext, toml_path: Path | None = None) -> None:
-    state = ConfigState.create(ctx, toml_path)
+    state = ConfigState(resolved_path=resolve_config_path(toml_path))
+    initial_toml = (
+        state.resolved_path.read_text(encoding="utf-8")
+        if state.resolved_path.is_file()
+        else ""
+    )
 
     with layout.page_container():
         with (
@@ -72,9 +82,7 @@ def build_config_tab(ctx: AppContext, toml_path: Path | None = None) -> None:
             with layout.titled_card_panel("Active Settings"):
                 sections_box = primitives.column(scroll=True)
             with layout.titled_card_panel("TOML Editor"):
-                toml_editor = primitives.textarea(
-                    value=state.read_initial_toml(), toml=True
-                )
+                toml_editor = primitives.textarea(value=initial_toml, toml=True)
 
     def on_toggle_secrets() -> None:
         revealed = state.toggle_secrets()
@@ -82,26 +90,36 @@ def build_config_tab(ctx: AppContext, toml_path: Path | None = None) -> None:
         primitives.set_button_icon(
             reveal_btn, "visibility_off" if revealed else "visibility"
         )
-        _render_sections(sections_box, state)
+        _render_sections(sections_box, ctx, state)
 
     def on_validate() -> None:
         try:
-            parse_and_validate_toml(toml_editor.value or "")
+            load_config_from_toml_text(toml_editor.value or "")
             ui.notify("TOML and AppConfig schema are valid.", type="positive")
         except Exception as exc:
             ui.notify(f"Invalid configuration: {exc}", type="negative")
 
     def on_save() -> None:
+        raw_text = toml_editor.value or ""
         try:
-            state.save_and_apply(toml_editor.value or "")
+            new_cfg = load_config_from_toml_text(raw_text)
         except Exception as exc:
             ui.notify(f"Invalid configuration: {exc}", type="negative")
             return
-        _render_sections(sections_box, state)
+
+        try:
+            state.resolved_path.parent.mkdir(parents=True, exist_ok=True)
+            state.resolved_path.write_text(raw_text, encoding="utf-8")
+            ctx.reload_config(new_cfg)
+        except Exception as exc:
+            ui.notify(f"Failed to save or apply configuration: {exc}", type="negative")
+            return
+
+        _render_sections(sections_box, ctx, state)
         ui.notify("Saved configuration and applied to active session.", type="positive")
 
     reveal_btn.on_click(on_toggle_secrets)
     validate_btn.on_click(on_validate)
     save_btn.on_click(on_save)
 
-    _render_sections(sections_box, state)
+    _render_sections(sections_box, ctx, state)
