@@ -1,6 +1,8 @@
 from linkedin_idea_to_post.adapters.ai_workflow.prompt_helpers import (
     format_knowledge_examples,
     format_voice_examples,
+    knowledge_stance_instruction,
+    voice_tuning_instruction,
 )
 from linkedin_idea_to_post.domain.drafting import (
     DraftContext,
@@ -35,13 +37,13 @@ def test_format_voice_examples(post_factory) -> None:
     request = DraftRequest(idea="", context=context)
 
     expected_formatted_voices = f"""<example index="1" tuning="{voice_selection1.tuning.value}">
-How to apply this example: {voice_selection1.tuning.instruction}
+How to apply this example: {voice_tuning_instruction(voice_selection1.tuning)}
 Example text:
 {post1.body.strip()}
 </example>
 
 <example index="2" tuning="{voice_selection2.tuning.value}">
-How to apply this example: {voice_selection2.tuning.instruction}
+How to apply this example: {voice_tuning_instruction(voice_selection2.tuning)}
 Example text:
 {post2.body.strip()}
 </example>"""
@@ -75,13 +77,13 @@ def test_format_knowledge_examples(post_factory) -> None:
     request = DraftRequest(idea="", context=context)
 
     expected_formatted_knowledge = f"""<reference index="1" stance="{knowledge_selection1.stance.value}">
-How to treat this post: {knowledge_selection1.stance.instruction}
+How to treat this post: {knowledge_stance_instruction(knowledge_selection1.stance)}
 Content:
 {post1.body.strip()}
 </reference>
 
 <reference index="2" stance="{knowledge_selection2.stance.value}">
-How to treat this post: {knowledge_selection2.stance.instruction}
+How to treat this post: {knowledge_stance_instruction(knowledge_selection2.stance)}
 Content:
 {post2.body.strip()}
 </reference>"""
@@ -119,3 +121,38 @@ def test_tasks_yaml_specifies_linkedin_native_unicode_formatting() -> None:
     assert "Unicode" in content
     assert "NEVER use Markdown" in content
     assert "𝗧𝗵𝗲 𝗸𝗲𝘆 𝘁𝗮𝗸𝗲𝗮𝘄𝗮𝘆:" in content
+
+
+def test_every_voice_tuning_and_knowledge_stance_has_instruction() -> None:
+    voice_instructions = [voice_tuning_instruction(t) for t in VoiceTuning]
+    assert all(text.strip() for text in voice_instructions)
+    assert len(set(voice_instructions)) == len(VoiceTuning)
+
+    stance_instructions = [knowledge_stance_instruction(s) for s in KnowledgeStance]
+    assert all(text.strip() for text in stance_instructions)
+    assert len(set(stance_instructions)) == len(KnowledgeStance)
+    assert "without taking sides" in knowledge_stance_instruction(
+        KnowledgeStance.NEUTRAL
+    )
+
+
+def test_format_examples_strips_outer_whitespace(post_factory) -> None:
+    post = post_factory(body="\n  First line\n\nSecond line  \n")
+    request = DraftRequest(
+        idea="test",
+        context=DraftContext(
+            relevant_posts={post.id: post},
+            voice_selections=[
+                VoiceSelection(post_id=post.id, tuning=VoiceTuning.MATCH_STYLE)
+            ],
+            knowledge_selections=[
+                KnowledgeSelection(post_id=post.id, stance=KnowledgeStance.NEUTRAL)
+            ],
+        ),
+    )
+    assert "Example text:\nFirst line\n\nSecond line\n</example>" in (
+        format_voice_examples(request)
+    )
+    assert "Content:\nFirst line\n\nSecond line\n</reference>" in (
+        format_knowledge_examples(request)
+    )

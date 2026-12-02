@@ -1,7 +1,57 @@
-from linkedin_idea_to_post.domain.drafting import DraftRequest
+from collections.abc import Mapping
+from types import MappingProxyType
+
+from linkedin_idea_to_post.domain.drafting import (
+    DraftRequest,
+    KnowledgeStance,
+    VoiceTuning,
+)
+
+VOICE_TUNING_INSTRUCTIONS: Mapping[VoiceTuning, str] = MappingProxyType(
+    {
+        VoiceTuning.MATCH_STYLE: "Follow its tone, pacing, and structure closely.",
+        VoiceTuning.MORE_CONCISE: (
+            "Adopt the voice and tone, but tighten sentences and cut fluff."
+        ),
+        VoiceTuning.MORE_EXPANDED: (
+            "Keep the voice, but unpack points with a bit more room and detail."
+        ),
+        VoiceTuning.PUNCHY_HOOK_ONLY: (
+            "Borrow the opening rhythm or cadence while letting the rest of the post flow naturally."
+        ),
+    }
+)
+
+KNOWLEDGE_STANCE_INSTRUCTIONS: Mapping[KnowledgeStance, str] = MappingProxyType(
+    {
+        KnowledgeStance.SUPPORTIVE: (
+            "Build upon and reinforce the points or angle in that post."
+        ),
+        KnowledgeStance.CONTRARY: (
+            "Challenge, push back on, or offer a counter-perspective to that post."
+        ),
+        KnowledgeStance.NEUTRAL: (
+            "Treat it purely as factual or historical background or context without taking sides or arguing against it."
+        ),
+        KnowledgeStance.EVOLVED_VIEW: (
+            "Acknowledge the earlier post as a past take and show how your thinking has shifted since then."
+        ),
+    }
+)
+
+
+def voice_tuning_instruction(tuning: VoiceTuning) -> str:
+    """Return the LLM prompt instruction for a voice tuning mode."""
+    return VOICE_TUNING_INSTRUCTIONS[tuning]
+
+
+def knowledge_stance_instruction(stance: KnowledgeStance) -> str:
+    """Return the LLM prompt instruction for a knowledge stance mode."""
+    return KNOWLEDGE_STANCE_INSTRUCTIONS[stance]
 
 
 def format_voice_examples(request: DraftRequest) -> str:
+    """Format selected voice reference posts into prompt example blocks."""
     if not request.context.voice_selections:
         return "No specific style examples provided. Use a clear, authentic, professional LinkedIn voice."
 
@@ -10,7 +60,7 @@ def format_voice_examples(request: DraftRequest) -> str:
         post = request.context.relevant_posts[selection.post_id]
         blocks.append(
             f'<example index="{idx}" tuning="{selection.tuning.value}">\n'
-            f"How to apply this example: {selection.tuning.instruction}\n"
+            f"How to apply this example: {voice_tuning_instruction(selection.tuning)}\n"
             f"Example text:\n{post.body.strip()}\n"
             "</example>"
         )
@@ -18,6 +68,7 @@ def format_voice_examples(request: DraftRequest) -> str:
 
 
 def format_knowledge_examples(request: DraftRequest) -> str:
+    """Format selected knowledge reference posts into prompt reference blocks."""
     if not request.context.knowledge_selections:
         return "No prior posts provided for knowledge context. Rely on the core idea."
 
@@ -26,7 +77,7 @@ def format_knowledge_examples(request: DraftRequest) -> str:
         post = request.context.relevant_posts[selection.post_id]
         blocks.append(
             f'<reference index="{idx}" stance="{selection.stance.value}">\n'
-            f"How to treat this post: {selection.stance.instruction}\n"
+            f"How to treat this post: {knowledge_stance_instruction(selection.stance)}\n"
             f"Content:\n{post.body.strip()}\n"
             "</reference>"
         )
