@@ -4,7 +4,13 @@ from nicegui import ui
 
 from linkedin_idea_to_post.app_context import AppContext
 from linkedin_idea_to_post.domain.query import HashtagQuery, MatchMode, PostSortField
-from linkedin_idea_to_post.ui.gui import components, layout, primitives
+from linkedin_idea_to_post.ui.gui import (
+    components,
+    hashtag_dropdown,
+    layout,
+    post_filters,
+    primitives,
+)
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.posts_state import (
     MAX_PAGE_SIZE,
@@ -28,9 +34,11 @@ def build_posts_tab(ctx: AppContext) -> None:
         filtered = state.filter_posts(posts)
 
         count_label.set_text(f"{len(filtered)} post(s)")
-        page_label.set_text(f"Page {state.page}")
-        prev_btn.set_enabled(state.can_go_prev())
-        next_btn.set_enabled(state.can_go_next(len(filtered)))
+        pagination.sync(
+            state.page,
+            can_prev=state.can_go_prev(),
+            can_next=state.can_go_next(len(filtered)),
+        )
         components.render_post_list(
             list_container,
             filtered,
@@ -82,7 +90,7 @@ def build_posts_tab(ctx: AppContext) -> None:
                 grow=True,
             )
 
-            hashtag_menu = components.HashtagDropdownFilter(
+            hashtag_menu = hashtag_dropdown.HashtagDropdownFilter(
                 fetch_hashtags=fetch_hashtags_page,
                 selected_hashtags=lambda: state.hashtags.values,
                 match_mode=lambda: state.hashtags.match_mode,
@@ -92,14 +100,14 @@ def build_posts_tab(ctx: AppContext) -> None:
                 page_size=ctx.config.storage.post_get_all_page_size,
             )
 
-        components.PostTableHeader(
+        post_filters.PostTableHeader(
             filters=state.filters,
             get_sort=lambda: (state.sort_by, state.sort_direction),
             on_sort=on_sort,
             on_filter=on_filter_or_search,
         )
         list_container = primitives.column(scroll=True)
-        ui.separator()
+        primitives.separator()
 
         with primitives.row(justify="between", shrink=True, align="center"):
             count_label = primitives.text("0 post(s)", tone="muted")
@@ -114,7 +122,7 @@ def build_posts_tab(ctx: AppContext) -> None:
                     step=1,
                     width="xs",
                 )
-                page_label, prev_btn, next_btn = components.pagination_bar(
+                pagination = layout.pagination_bar(
                     f"Page {state.page}", on_prev, on_next
                 )
 

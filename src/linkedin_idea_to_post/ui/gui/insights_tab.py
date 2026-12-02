@@ -6,12 +6,15 @@ from typing import Any
 from nicegui import ui
 
 from linkedin_idea_to_post.app_context import AppContext
-from linkedin_idea_to_post.domain.insights import (
-    ClusterMode,
-    TopicCluster,
-)
+from linkedin_idea_to_post.domain.insights import ClusterMode, TopicCluster
 from linkedin_idea_to_post.domain.query import SortDirection
-from linkedin_idea_to_post.ui.gui import components, formatting, layout, primitives
+from linkedin_idea_to_post.ui.gui import (
+    components,
+    formatting,
+    layout,
+    post_filters,
+    primitives,
+)
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.insights_state import InsightsState
 
@@ -60,25 +63,21 @@ def build_insights_tab(ctx: AppContext) -> None:
 
     post_modal = components.ManagedPostModal(ctx, on_mutated=refresh_after_mutation)
 
-    with layout.modal_dialog(size="lg") as (cluster_dialog, _):
-        cluster_modal_header = primitives.heading("", level=1)
-        with primitives.scroll_box(height="md"):
-            cluster_posts_box = primitives.column()
-        with primitives.row(justify="between", shrink=True):
-            cluster_modal_page_label, cluster_modal_prev_btn, cluster_modal_next_btn = (
-                components.pagination_bar(
-                    "Page 1",
-                    lambda: on_cluster_posts_prev(),
-                    lambda: on_cluster_posts_next(),
-                )
-            )
-            primitives.button(
-                "Close", variant="flat", on_click=lambda: close_cluster_modal()
-            )
-
     def close_cluster_modal() -> None:
         state.active_cluster = None
         cluster_dialog.close()
+
+    with layout.modal_dialog(size="lg") as (cluster_dialog, _):
+        cluster_modal_header = layout.modal_header("", on_close=close_cluster_modal)
+        with primitives.scroll_box(height="md"):
+            cluster_posts_box = primitives.column()
+        with primitives.row(justify="between", shrink=True):
+            cluster_posts_pagination = layout.pagination_bar(
+                "Page 1",
+                lambda: on_cluster_posts_prev(),
+                lambda: on_cluster_posts_next(),
+            )
+            primitives.button("Close", variant="flat", on_click=close_cluster_modal)
 
     async def load_cluster_modal_posts(cluster: TopicCluster) -> None:
         posts = await run_blocking(
@@ -88,10 +87,14 @@ def build_insights_tab(ctx: AppContext) -> None:
         )
         if state.active_cluster != cluster:
             return
-        cluster_modal_header.set_text(f"{cluster.label} · {cluster.count} post(s)")
-        cluster_modal_page_label.set_text(f"Page {state.cluster_posts_page}")
-        cluster_modal_prev_btn.set_enabled(state.can_go_prev_cluster_posts())
-        cluster_modal_next_btn.set_enabled(state.can_go_next_cluster_posts(len(posts)))
+        cluster_modal_header.title_label.set_text(
+            f"{cluster.label} · {cluster.count} post(s)"
+        )
+        cluster_posts_pagination.sync(
+            state.cluster_posts_page,
+            can_prev=state.can_go_prev_cluster_posts(),
+            can_next=state.can_go_next_cluster_posts(len(posts)),
+        )
         components.render_post_list(
             cluster_posts_box,
             posts,
@@ -119,9 +122,11 @@ def build_insights_tab(ctx: AppContext) -> None:
             lambda: ctx.post_storage.get_clusters(state.build_cluster_query())
         )
         cluster_count_label.set_text(f"{len(clusters)} cluster(s)")
-        cluster_page_label.set_text(f"Page {state.cluster_page}")
-        cluster_prev_btn.set_enabled(state.can_go_prev_clusters())
-        cluster_next_btn.set_enabled(state.can_go_next_clusters(len(clusters)))
+        cluster_pagination.sync(
+            state.cluster_page,
+            can_prev=state.can_go_prev_clusters(),
+            can_next=state.can_go_next_clusters(len(clusters)),
+        )
         _render_clusters(
             cluster_container,
             clusters,
@@ -184,7 +189,7 @@ def build_insights_tab(ctx: AppContext) -> None:
                 compact=True,
                 tooltip="Clustering mode",
             )
-            components.PostFilterMenuButton(
+            post_filters.PostFilterMenuButton(
                 values=state.filters,
                 on_change=on_filters_changed,
             )
@@ -201,18 +206,16 @@ def build_insights_tab(ctx: AppContext) -> None:
                 shrink=True,
             )
 
-        ui.separator()
+        primitives.separator()
         cluster_container = primitives.column(scroll=True)
-        ui.separator()
+        primitives.separator()
 
         with primitives.row(justify="between", shrink=True):
             cluster_count_label = primitives.text("0 cluster(s)", tone="muted")
-            cluster_page_label, cluster_prev_btn, cluster_next_btn = (
-                components.pagination_bar(
-                    f"Page {state.cluster_page}",
-                    on_clusters_prev,
-                    on_clusters_next,
-                )
+            cluster_pagination = layout.pagination_bar(
+                f"Page {state.cluster_page}",
+                on_clusters_prev,
+                on_clusters_next,
             )
 
     mode_select.on_value_change(on_mode_change)
