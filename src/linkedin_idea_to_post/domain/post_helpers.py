@@ -14,6 +14,8 @@ from linkedin_idea_to_post.domain.post import (
 )
 
 _HASHTAG_REGEX = re.compile(r"(?<![^\s.,;!?)(])#([^\W\d_]\w*)(?=[\s.,;!?)(]|$)")
+_URL_PATTERN = re.compile(r"https?://[^\s<>\"')\]]+")
+_TRAILING_URL_PUNCTUATION = ".,;:!?"
 
 
 def _build_unicode_maps() -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
@@ -191,3 +193,60 @@ def post_from_draft(
         created_at=now,
         updated_at=now,
     )
+
+
+def apply_post_body_edit(
+    post: Post,
+    raw_body: str,
+    timestamp_provider: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> Post:
+    """Validate and apply an edited body to a Post, updating derived fields and origin."""
+    body = raw_body.strip()
+    if not body:
+        raise ValueError("Post content cannot be empty.")
+    now = timestamp_provider()
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("timestamp_provider must return a timezone-aware datetime.")
+    post_origin = (
+        PostOrigin.AI_EDIT if post.origin == PostOrigin.AI_DRAFT else post.origin
+    )
+    return post.model_copy(
+        update={
+            "body": body,
+            "hashtags": extract_hashtags(body),
+            "word_count": count_words(body),
+            "origin": post_origin,
+            "updated_at": now.astimezone(UTC),
+        }
+    )
+
+
+def _append_text_segment(segments: list[tuple[bool, str]], text: str) -> None:
+    if not text:
+        return
+    if segments and not segments[-1][0]:
+        segments[-1] = (False, segments[-1][1] + text)
+    else:
+        segments.append((False, text))
+
+
+def split_body_urls(body: str) -> list[tuple[bool, str]]:
+    """Split text into ordered (is_url, segment) pairs, stripping trailing punctuation from URLs."""
+    if not body:
+        return []
+    segments: list[tuple[bool, str]] = []
+    last_end = 0
+    for match in _URL_PATTERN.finditer(body):
+        start, end = match.span()
+        _append_text_segment(segments, body[last_end:start])
+        raw_url = match.group(0)
+        url = raw_url.rstrip(_TRAILING_URL_PUNCTUATION)
+        trailing = raw_url[len(url) :]
+        if url in ("http://", "https://"):
+            _append_text_segment(segments, raw_url)
+        else:
+            segments.append((True, url))
+            _append_text_segment(segments, trailing)
+        last_end = end
+    _append_text_segment(segments, body[last_end:])
+    return segments

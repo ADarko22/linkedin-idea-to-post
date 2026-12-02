@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from rich.console import Console
@@ -11,28 +10,19 @@ from rich.text import Text
 from linkedin_idea_to_post.config import AppConfig
 from linkedin_idea_to_post.domain.insights import TopicCluster
 from linkedin_idea_to_post.domain.post import Post
-
-_URL_PATTERN = re.compile(r"https?://[^\s<>\"')\]]+")
+from linkedin_idea_to_post.domain.post_helpers import split_body_urls
 
 
 def format_body_for_rich(body: str, *, base_style: str = "") -> Text:
     text = Text()
-    last_end = 0
-    for match in _URL_PATTERN.finditer(body):
-        start, end = match.span()
-        if start > last_end:
-            text.append(body[last_end:start], style=base_style)
-        url = match.group(0).rstrip(".,;:!?")
-        trailing = match.group(0)[len(url) :]
-        link_style = f"underline cyan link {url}"
-        if base_style:
-            link_style = f"{base_style} {link_style}"
-        text.append(url, style=link_style)
-        if trailing:
-            text.append(trailing, style=base_style)
-        last_end = end
-    if last_end < len(body):
-        text.append(body[last_end:], style=base_style)
+    for is_url, segment in split_body_urls(body):
+        if is_url:
+            link_style = f"underline cyan link {segment}"
+            if base_style:
+                link_style = f"{base_style} {link_style}"
+            text.append(segment, style=link_style)
+        else:
+            text.append(segment, style=base_style)
     return text
 
 
