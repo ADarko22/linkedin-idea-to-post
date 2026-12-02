@@ -1,6 +1,6 @@
+from typing import Protocol
 from uuid import UUID
 
-from linkedin_idea_to_post.config import DraftingSettings
 from linkedin_idea_to_post.domain.drafting import (
     DraftContext,
     KnowledgeSelection,
@@ -19,10 +19,20 @@ from linkedin_idea_to_post.use_case.drafting.ranking import (
 )
 
 
+class DraftingSettingsProtocol(Protocol):
+    """Minimal configuration contract required to build a draft context."""
+
+    @property
+    def voice_examples_count(self) -> int: ...
+
+    @property
+    def knowledge_examples_count(self) -> int: ...
+
+
 class DraftContextService:
     def __init__(
         self,
-        settings: DraftingSettings,
+        settings: DraftingSettingsProtocol,
         embedding_generator: EmbeddingGenerator,
         retriever: PostRetriever,
     ) -> None:
@@ -31,6 +41,12 @@ class DraftContextService:
         self._retriever = retriever
 
     def create_context(self, idea: str, target_word_count: int = 300) -> DraftContext:
+        if (
+            self._settings.voice_examples_count <= 0
+            and self._settings.knowledge_examples_count <= 0
+        ):
+            return DraftContext(target_word_count=target_word_count)
+
         idea_embedding = self._embedding_generator.embed_text(idea)
 
         voice_candidates = self._find_voice_candidates(
@@ -90,6 +106,9 @@ class DraftContextService:
         self, idea: str, idea_embedding: TextEmbedding
     ) -> list[ScoredPost]:
         limit = self._settings.knowledge_examples_count
+        if limit <= 0:
+            return []
+        # Over-fetch 2x candidates so RRF fusion has room to combine FTS and semantic ranks.
         fused, post_by_id = self._hybrid_search(
             idea,
             idea_embedding,
@@ -106,6 +125,9 @@ class DraftContextService:
         self, idea: str, idea_embedding: TextEmbedding, target_word_count: int
     ) -> list[ScoredPost]:
         limit = self._settings.voice_examples_count
+        if limit <= 0:
+            return []
+        # Over-fetch 2x candidates so RRF fusion and length reranking can surface best-fit styles.
         fused, post_by_id = self._hybrid_search(
             idea,
             idea_embedding,
@@ -126,7 +148,7 @@ class DraftContextService:
         # todo Maximal Marginal Relevance - MMR
         #           - diversity selection: pick first highest voice_score
         #           - pick others by MMR, i.e. penalizing embedding vector similarity:
-        #               - MRR(p) = L x voice_score(p) - (1-L) x max(cosine_similarity(p, s)), for each s candidate; L = 0.7
+        #               - MMR(p) = L x voice_score(p) - (1-L) x max(cosine_similarity(p, s)), for each s candidate; L = 0.7
 
         return [
             ScoredPost(post=post_by_id[post_id], score=score)

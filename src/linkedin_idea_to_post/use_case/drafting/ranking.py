@@ -22,7 +22,7 @@ def reciprocal_rank_fusion(
         rrf(post1) = 1 / 61 = 0.016
         rrf(post2) = 1 / 62 + 0.7 / 61 = 0.0276
         rrf(post3) = 1 / 63 = 0.0158
-        rrf(post4) = 0.7 / 62 = 0.112
+        rrf(post4) = 0.7 / 62 = 0.0113
 
         The final ranking is: [post2, post1, post3, post4]
         post2 is the highest ranked because it appears in both semantic and fts.
@@ -50,15 +50,25 @@ def rerank_by_word_count_proximity(
     target_word_count: int,
 ) -> list[tuple[UUID, float]]:
     """
-    Re-ranks by word-count proximity: ids that closer to the target word count improve their score.
+    Re-ranks by word-count proximity: ids closer to the target word count retain a higher fraction of their score.
     """
     rescored_ids = [
-        (id, score * _length_factor(word_count_by_id[id], target_word_count))
-        for id, score in scored_ids
+        (
+            post_id,
+            score
+            * (
+                _length_factor(word_count_by_id[post_id], target_word_count)
+                if post_id in word_count_by_id
+                else 1.0
+            ),
+        )
+        for post_id, score in scored_ids
     ]
     return sorted(rescored_ids, key=lambda pair: pair[1], reverse=True)
 
 
 def _length_factor(word_count: int, target_word_count: int) -> float:
+    if target_word_count <= 0:
+        return 1.0
     denominator = 1 + abs(word_count - target_word_count) / target_word_count
     return 1 / denominator
