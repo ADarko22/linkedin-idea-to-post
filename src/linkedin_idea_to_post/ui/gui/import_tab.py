@@ -7,11 +7,7 @@ from nicegui import events, ui
 from linkedin_idea_to_post.app_context import AppContext
 from linkedin_idea_to_post.ui.gui import components, layout, primitives
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
-from linkedin_idea_to_post.ui.gui.import_state import (
-    ImportState,
-    save_posts,
-    write_temp_file,
-)
+from linkedin_idea_to_post.ui.gui.import_state import ImportState
 from linkedin_idea_to_post.use_case.linkedin_ingestion.model import (
     CsvImporterPrepareResult,
 )
@@ -140,24 +136,46 @@ def build_import_tab(ctx: AppContext) -> None:
         preview_view.set_visibility(True)
 
     async def on_upload(e: events.UploadEventArguments) -> None:
-        suffix = Path(e.file.name).suffix or ".csv"
         data = await e.file.read()
-        tmp_path = await run_blocking(lambda: write_temp_file(data, suffix))
-        state.set_temp_file(tmp_path)
-        path_input.set_value(str(tmp_path))
+        try:
+            raw_csv = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            upload_widget.reset()
+            state.clear_upload()
+            path_input.set_value("")
+            ui.notify("Uploaded file is not valid UTF-8 text.", type="negative")
+            return
+        filename = e.file.name.strip()
+        state.set_uploaded(filename, raw_csv)
+        path_input.set_value(filename)
 
     async def on_parse() -> None:
+        status_banner.set_visibility(False)
         raw_path = (path_input.value or "").strip()
         if not raw_path:
             ui.notify("Upload a CSV file or enter a path first.", type="warning")
             return
-        csv_path = Path(raw_path)
-        if not csv_path.is_file():
-            ui.notify(f"File not found: {csv_path}", type="negative")
-            return
+
+        if state.uploaded_csv_text is not None and raw_path == state.uploaded_filename:
+            raw_csv = state.uploaded_csv_text
+
+            def _run_parse() -> CsvImporterPrepareResult:
+                return ctx.csv_importer.prepare_text(raw_csv)
+        else:
+            csv_path = Path(raw_path).expanduser()
+            if not csv_path.is_file():
+                ui.notify(f"File not found: {csv_path}", type="negative")
+                return
+
+            def _run_parse() -> CsvImporterPrepareResult:
+                return ctx.csv_importer.prepare(csv_path)
 
         async def _parse() -> None:
-            prepared = await run_blocking(lambda: ctx.csv_importer.prepare(csv_path))
+            try:
+                prepared = await run_blocking(_run_parse)
+            except (UnicodeDecodeError, OSError) as exc:
+                ui.notify(f"Failed to read CSV: {exc}", type="negative")
+                return
             state.set_prepared(prepared)
             show_preview(prepared)
 
@@ -170,8 +188,16 @@ def build_import_tab(ctx: AppContext) -> None:
             return
 
         async def _import() -> None:
-            await run_blocking(lambda: save_posts(ctx, selected))
-            msg = f"Successfully imported {len(selected)} post(s) into storage."
+            try:
+                result = await run_blocking(
+                    lambda: ctx.csv_importer.commit_posts(selected)
+                )
+            except Exception as exc:
+                ui.notify(f"Failed to import posts: {exc}", type="negative")
+                return
+            msg = (
+                f"Successfully imported {result.committed_count} post(s) into storage."
+            )
             ui.notify(msg, type="positive")
             reset_view(msg)
 

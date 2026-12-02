@@ -1,5 +1,8 @@
 import csv
+import io
 from enum import StrEnum
+from pathlib import Path
+from typing import TextIO
 
 from linkedin_idea_to_post.use_case.linkedin_ingestion.model import (
     CsvParserResult,
@@ -88,29 +91,32 @@ def parse_row(row_num: int, row: dict) -> RawPost:
 
 
 class CsvParser:
-    def parse_raw_posts(self, file_path) -> CsvParserResult:
-        """
-        Parses the CSV file and returns a CSVPostParserResult object.
-        """
-        csv_parser_result = CsvParserResult()
-
+    def parse_raw_posts(self, file_path: Path | str) -> CsvParserResult:
+        """Parse a LinkedIn Shares CSV file on disk into raw posts and parsing errors."""
         with open(file_path, newline="", encoding="utf-8-sig") as csvfile:
-            reader = csv.DictReader(csvfile)
+            return self._parse_csv_stream(csvfile)
 
-            headers = set(reader.fieldnames) if reader.fieldnames else set()
+    def parse_raw_posts_from_text(self, raw_csv: str) -> CsvParserResult:
+        """Parse raw CSV text (stripping an optional UTF-8 BOM) into raw posts and parsing errors."""
+        normalized = raw_csv.removeprefix("\ufeff")
+        with io.StringIO(normalized, newline="") as stream:
+            return self._parse_csv_stream(stream)
+
+    def _parse_csv_stream(self, stream: TextIO) -> CsvParserResult:
+        csv_parser_result = CsvParserResult()
+        reader = csv.DictReader(stream, restval="")
+
+        headers = set(reader.fieldnames) if reader.fieldnames else set()
+        try:
+            verify_headers(headers)
+        except ParsingFailure as failure:
+            csv_parser_result.parsing_errors.extend(failure.errors)
+            return csv_parser_result
+
+        for row_num, row in enumerate(reader, start=1):
             try:
-                verify_headers(headers)
-            except ParsingFailure as failure:
-                csv_parser_result.parsing_errors.extend(failure.errors)
-                return csv_parser_result
-
-            rows = list(reader)
-
-        for row_num in range(len(rows)):
-            row = rows[row_num]
-            try:
-                # passing row_num + 1 to account for the header
-                raw_post = parse_row(row_num + 1, row)
+                # Row numbers are 1-based relative to data rows (after header).
+                raw_post = parse_row(row_num, row)
                 csv_parser_result.raw_posts.append(raw_post)
             except ParsingFailure as failure:
                 csv_parser_result.parsing_errors.extend(failure.errors)

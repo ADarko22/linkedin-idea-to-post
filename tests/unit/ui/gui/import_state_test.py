@@ -1,16 +1,10 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from pathlib import Path
-from unittest.mock import MagicMock
 from uuid import UUID
 
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
-from linkedin_idea_to_post.ui.gui.import_state import (
-    ImportState,
-    save_posts,
-    write_temp_file,
-)
+from linkedin_idea_to_post.ui.gui.import_state import ImportState
 from linkedin_idea_to_post.use_case.linkedin_ingestion.model import (
     CsvImporterPrepareResult,
 )
@@ -29,17 +23,35 @@ def _make_post(idx: int) -> Post:
     )
 
 
-def test_import_state_selection_and_reset(tmp_path: Path) -> None:
+def test_import_state_selection_upload_buffer_and_reset() -> None:
     posts = [_make_post(1), _make_post(2), _make_post(3)]
     res = CsvImporterPrepareResult(posts=posts, parsing_errors=[], mapping_errors=[])
 
     state = ImportState()
+    assert state.selected_posts() == []
+    state.select_all()
+    assert state.selected_posts() == []
+    state.toggle(0, True)
+    assert state.selected_indices == set()
+
+    state.set_uploaded("Shares.csv", "Date,ShareLink,ShareCommentary\n")
+    assert state.uploaded_filename == "Shares.csv"
+    assert state.uploaded_csv_text == "Date,ShareLink,ShareCommentary\n"
+    state.clear_upload()
+    assert state.uploaded_filename is None
+    assert state.uploaded_csv_text is None
+    state.set_uploaded("Shares.csv", "Date,ShareLink,ShareCommentary\n")
+
     state.set_prepared(res)
     assert state.selected_indices == {0, 1, 2}
     assert state.selected_posts() == posts
 
     state.toggle(1, False)
     assert state.selected_posts() == [posts[0], posts[2]]
+    state.toggle(1, True)
+    assert state.selected_posts() == posts
+    state.toggle(99, True)
+    assert state.selected_indices == {0, 1, 2}
 
     state.select_none()
     assert state.selected_posts() == []
@@ -47,20 +59,8 @@ def test_import_state_selection_and_reset(tmp_path: Path) -> None:
     state.select_all()
     assert state.selected_posts() == posts
 
-    tmp_file = write_temp_file("col1\nval1\n", ".csv")
-    state.set_temp_file(tmp_file)
-    assert tmp_file.exists()
-
     state.reset()
-    assert not tmp_file.exists()
     assert state.prepared is None
     assert state.selected_posts() == []
-
-
-def test_save_posts_delegates_to_post_store_manager() -> None:
-    ctx = MagicMock()
-    posts = [_make_post(1), _make_post(2)]
-
-    save_posts(ctx, posts)
-
-    assert ctx.post_store_manager.save_post.call_count == 2
+    assert state.uploaded_filename is None
+    assert state.uploaded_csv_text is None

@@ -1,5 +1,7 @@
+from collections.abc import Sequence
 from pathlib import Path
 
+from linkedin_idea_to_post.domain.post import Post
 from linkedin_idea_to_post.use_case.linkedin_ingestion.csv_parser import CsvParser
 from linkedin_idea_to_post.use_case.linkedin_ingestion.mapper import (
     raw_post_to_post,
@@ -45,8 +47,19 @@ class CsvImporter:
         mapping it to Post objects, and collecting eventual errors.
         """
         parser_result = self.csv_parser.parse_raw_posts(file_path)
-        prepare_result = process_parser_result(parser_result)
-        return prepare_result
+        return process_parser_result(parser_result)
+
+    def prepare_text(self, raw_csv: str) -> CsvImporterPrepareResult:
+        """Parse and map posts directly from raw CSV text without touching disk."""
+        parser_result = self.csv_parser.parse_raw_posts_from_text(raw_csv)
+        return process_parser_result(parser_result)
+
+    def commit_posts(self, posts: Sequence[Post]) -> CsvImporterCommitResult:
+        """Persist an explicit sequence of prepared posts to application storage."""
+        for post in posts:
+            self.post_store_manager.save_post(post)
+
+        return CsvImporterCommitResult(committed_count=len(posts))
 
     def commit(
         self, prepare_result: CsvImporterPrepareResult
@@ -54,8 +67,4 @@ class CsvImporter:
         """
         Commits the import of the posts extracted from the CSV file, by persisting to the application persistence.
         """
-        for post in prepare_result.posts:
-            self.post_store_manager.save_post(post)
-
-        committed_count = len(prepare_result.posts)
-        return CsvImporterCommitResult(committed_count=committed_count)
+        return self.commit_posts(prepare_result.posts)
