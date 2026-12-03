@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
+import pytest
 from pydantic import SecretStr
 
+from linkedin_idea_to_post.app_context import AppContext
 from linkedin_idea_to_post.config import (
     AppConfig,
     DraftingSettings,
@@ -12,8 +15,10 @@ from linkedin_idea_to_post.config import (
     PersistenceSettings,
     default_local_model_path,
 )
+from linkedin_idea_to_post.ui.gui import config_state as config_state_mod
 from linkedin_idea_to_post.ui.gui.config_state import (
     ConfigState,
+    apply_config_save,
     embedding_model_options,
     format_config_value,
     llm_model_options,
@@ -345,3 +350,125 @@ def test_model_options_custom_llm_model_and_status_pill(tmp_path: Path) -> None:
 
     assert state.status_pill(cfg_ready) == ("Ready", "ready")
     assert state.status_pill(cfg_missing_key) == ("API Key Required", "warning")
+
+
+def test_apply_config_save_happy_path_persists_and_reloads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config_state_mod, "detect_env_overrides", lambda: {})
+    cfg = _make_config(
+        tmp_path,
+        local_model_path=default_local_model_path(
+            "BAAI/bge-large-en-v1.5", base_dir=tmp_path
+        ),
+    )
+    ctx = AppContext(config=cfg)
+    toml_path = tmp_path / "config.toml"
+    secrets_path = tmp_path / "secrets.toml"
+    state = ConfigState(resolved_path=toml_path, secrets_path=secrets_path)
+    state.enter_edit(cfg)
+    state.set_field("writer_llm.temperature", 0.9)
+    state.set_api_key_input("new-secret-key")
+
+    result = apply_config_save(ctx, state)
+
+    assert result.ok is True
+    assert result.tone == "positive"
+    assert state.mode == "view"
+    assert ctx.config.writer_llm.temperature == 0.9
+    assert ctx.config.writer_llm.api_key.get_secret_value() == "new-secret-key"
+
+    saved_cfg = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+    saved_secrets = tomllib.loads(secrets_path.read_text(encoding="utf-8"))
+    assert saved_cfg["writer_llm"]["temperature"] == 0.9
+    assert "api_key" not in saved_cfg["writer_llm"]
+    assert saved_secrets["writer_llm"]["api_key"] == "new-secret-key"
+
+
+def test_apply_config_save_busy_guard_blocks_before_disk_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config_state_mod, "detect_env_overrides", lambda: {})
+    cfg = _make_config(
+        tmp_path,
+        local_model_path=default_local_model_path(
+            "BAAI/bge-large-en-v1.5", base_dir=tmp_path
+        ),
+    )
+    ctx = AppContext(config=cfg)
+    toml_path = tmp_path / "config.toml"
+    secrets_path = tmp_path / "secrets.toml"
+    state = ConfigState(resolved_path=toml_path, secrets_path=secrets_path)
+    state.enter_edit(cfg)
+    state.set_field("writer_llm.temperature", 1.1)
+
+    with ctx.track_task():
+        result = apply_config_save(ctx, state)
+
+    assert result.ok is False
+    assert result.tone == "warning"
+    assert state.mode == "edit"
+    assert not toml_path.exists()
+    assert not secrets_path.exists()
+    assert ctx.config.writer_llm.temperature == 0.5
+
+
+def test_apply_config_save_ensure_app_dirs_failure_preserves_disk_and_edit_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config_state_mod, "detect_env_overrides", lambda: {})
+    cfg = _make_config(
+        tmp_path,
+        local_model_path=default_local_model_path(
+            "BAAI/bge-large-en-v1.5", base_dir=tmp_path
+        ),
+    )
+    ctx = AppContext(config=cfg)
+    toml_path = tmp_path / "config.toml"
+    secrets_path = tmp_path / "secrets.toml"
+    state = ConfigState(resolved_path=toml_path, secrets_path=secrets_path)
+    state.enter_edit(cfg)
+    state.set_field("writer_llm.temperature", 1.1)
+
+    def _boom(_config: AppConfig) -> None:
+        raise OSError("read-only filesystem")
+
+    monkeypatch.setattr(config_state_mod, "ensure_app_dirs", _boom)
+
+    result = apply_config_save(ctx, state)
+
+    assert result.ok is False
+    assert result.tone == "negative"
+    assert "read-only filesystem" in result.message
+    assert state.mode == "edit"
+    assert not toml_path.exists()
+    assert not secrets_path.exists()
+    assert ctx.config.writer_llm.temperature == 0.5
+
+
+def test_apply_config_save_invalid_form_blocks_save(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config_state_mod, "detect_env_overrides", lambda: {})
+    cfg = _make_config(
+        tmp_path,
+        local_model_path=default_local_model_path(
+            "BAAI/bge-large-en-v1.5", base_dir=tmp_path
+        ),
+    )
+    ctx = AppContext(config=cfg)
+    toml_path = tmp_path / "config.toml"
+    secrets_path = tmp_path / "secrets.toml"
+    state = ConfigState(resolved_path=toml_path, secrets_path=secrets_path)
+    state.enter_edit(cfg)
+    state.set_field("writer_llm.temperature", 9.0)
+
+    result = apply_config_save(ctx, state)
+
+    assert result.ok is False
+    assert result.tone == "negative"
+    assert state.mode == "edit"
+    assert "writer_llm.temperature" in state.field_errors
+    assert not toml_path.exists()
+    assert not secrets_path.exists()
+    assert ctx.config.writer_llm.temperature == 0.5

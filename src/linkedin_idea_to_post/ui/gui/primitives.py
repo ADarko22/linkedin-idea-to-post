@@ -24,7 +24,7 @@ TextTone = Literal[
     "preview_wrap",
 ]
 ButtonVariant = Literal["primary", "secondary", "positive", "outline", "flat", "danger"]
-PillTone = Literal["neutral", "published", "draft", "words"]
+PillTone = Literal["neutral", "published", "draft", "words", "ready", "warning"]
 
 _JUSTIFY_MAP: dict[Justify, str] = {
     "start": "justify-start",
@@ -53,6 +53,8 @@ _PILL_MAP: dict[PillTone, str] = {
     "published": "li2p-pill li2p-pill-published",
     "draft": "li2p-pill li2p-pill-draft",
     "words": "li2p-pill li2p-pill-words",
+    "ready": LayoutClass.PILL_READY,
+    "warning": LayoutClass.PILL_WARNING,
 }
 
 
@@ -267,19 +269,32 @@ def set_badge_color(badge_widget: ui.badge, color: str) -> None:
 def text_input(
     label: str = "",
     *,
+    value: str = "",
     placeholder: str = "",
     clearable: bool = True,
     grow: bool = False,
+    password: bool = False,
+    password_toggle_button: bool = False,
+    disabled: bool = False,
 ) -> ui.input:
     props = [Props.OUTLINED_DENSE]
     if clearable:
         props.append(Props.CLEARABLE)
     cls = LayoutClass.GROW_COL if grow else LayoutClass.FULL_WIDTH
-    return (
-        ui.input(label=label, placeholder=placeholder)
+    inp = (
+        ui.input(
+            label=label,
+            placeholder=placeholder,
+            value=value,
+            password=password,
+            password_toggle_button=password_toggle_button,
+        )
         .props(" ".join(props))
         .classes(cls)
     )
+    if disabled:
+        inp.disable()
+    return inp
 
 
 def date_input(
@@ -337,8 +352,11 @@ def select_input(
     multiple: bool = False,
     use_chips: bool = False,
     clearable: bool = False,
+    with_input: bool = False,
+    new_value_mode: Literal["add", "add-unique", "toggle"] | None = None,
     width: str = "auto",
     compact: bool = False,
+    disabled: bool = False,
     tooltip: str | None = None,
 ) -> ui.select:
     props = [Props.OUTLINED_DENSE]
@@ -349,7 +367,12 @@ def select_input(
     if compact:
         props.append(Props.OPTIONS_DENSE)
     sel = ui.select(
-        options=options, value=value, multiple=multiple, label=label or None
+        options=options,
+        value=value,
+        multiple=multiple,
+        label=label or None,
+        with_input=with_input,
+        new_value_mode=new_value_mode,
     )
     sel.props(" ".join(props))
     classes: list[str] = []
@@ -360,6 +383,8 @@ def select_input(
         classes.append(LayoutClass.SELECT_COMPACT)
     if classes:
         sel.classes(" ".join(classes))
+    if disabled:
+        sel.disable()
     if tooltip:
         sel.tooltip(tooltip)
     return sel
@@ -368,18 +393,22 @@ def select_input(
 def number_input(
     label: str,
     *,
-    value: float | int,
+    value: float | int | None,
     min_val: float | int | None = None,
     max_val: float | int | None = None,
     step: float | int | None = None,
     width: str = "sm",
+    disabled: bool = False,
 ) -> ui.number:
     cls = LayoutClass.NUMBER_WIDTHS.get(width, LayoutClass.NUMBER_WIDTHS["sm"])
-    return (
+    num = (
         ui.number(label, value=value, min=min_val, max=max_val, step=step)
         .props(Props.OUTLINED_DENSE)
         .classes(cls)
     )
+    if disabled:
+        num.disable()
+    return num
 
 
 def csv_upload(label: str = "Choose Shares.csv") -> ui.upload:
@@ -389,11 +418,17 @@ def csv_upload(label: str = "Choose Shares.csv") -> ui.upload:
 
 
 def checkbox(
-    text: str = "", *, value: bool = False, compact: bool = False
+    text: str = "",
+    *,
+    value: bool = False,
+    compact: bool = False,
+    disabled: bool = False,
 ) -> ui.checkbox:
     cb = ui.checkbox(text=text, value=value).props(Props.DENSE)
     if compact:
         cb.classes(LayoutClass.CHECKBOX_COMPACT)
+    if disabled:
+        cb.disable()
     return cb
 
 

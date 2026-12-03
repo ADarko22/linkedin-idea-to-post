@@ -67,7 +67,7 @@ class LayoutClass:
     SPLIT_EQUAL = "w-full grid grid-cols-1 lg:grid-cols-2 gap-3 flex-1 min-h-0"
     SPLIT_2_3 = "w-full grid grid-cols-1 lg:grid-cols-[5fr_7fr] gap-3 flex-1 min-h-0"
 
-    CARD_MD = "li2p-surface w-full px-3.5 py-2.5 gap-2"
+    CARD_MD = "li2p-surface w-full shrink-0 px-3.5 py-2.5 gap-2"
     CARD_SM = "li2p-surface w-full shrink-0 px-3 py-2 gap-1.5"
     CARD_INTERACTIVE = "li2p-row-item w-full shrink-0 px-3 py-1.5 cursor-pointer"
     CARD_FILL = "li2p-surface li2p-card-fill w-full h-full flex-1 min-h-0 px-3.5 py-2.5 overflow-hidden gap-2"
@@ -82,6 +82,18 @@ class LayoutClass:
     BANNER_SUCCESS = (
         "li2p-banner-success w-full items-center justify-between px-3 py-1.5"
     )
+    BANNER_WARNING = (
+        "li2p-banner-warning w-full shrink-0 items-start no-wrap gap-2 px-3 py-2"
+    )
+    BANNER_TEXT = "text-[12px] flex-1"
+    PILL_READY = "li2p-pill li2p-pill-ready"
+    PILL_WARNING = "li2p-pill li2p-pill-warning"
+    ENV_LOCK_BADGE = "li2p-pill li2p-env-badge shrink-0"
+    FIELD_ERROR = "text-[11.5px] text-negative leading-snug"
+    CONFIG_CONTAINER = "max-w-3xl mx-auto w-full h-full flex flex-col min-h-0 gap-2.5"
+    CONFIG_EXPANSION = "li2p-surface w-full shrink-0"
+    CONFIG_GRID_2 = "w-full grid grid-cols-1 sm:grid-cols-2 gap-3"
+    CONFIG_GRID_3 = "w-full grid grid-cols-1 sm:grid-cols-3 gap-3"
     WARNING_EXPANSION = "li2p-warn-box w-full"
     SEARCH_PANEL = "li2p-subtle-box w-full p-2 gap-1"
     SEARCH_BOX = "w-full max-h-52 overflow-y-auto gap-1 pr-1"
@@ -90,6 +102,7 @@ class LayoutClass:
     KV_ROW = "li2p-kv-row w-full items-baseline justify-between gap-2 py-1"
     KV_KEY = "li2p-text-mono shrink-0"
     KV_VAL = "li2p-text-body font-medium text-right break-all"
+    KV_VAL_MONO = "li2p-text-mono text-right break-all"
 
     SCROLL_HEIGHTS: dict[str, str] = {
         "sm": "w-full h-64 min-h-40 li2p-subtle-box p-2.5 overflow-x-hidden",
@@ -139,6 +152,7 @@ class LayoutClass:
         "md": "w-40 shrink-0",
         "col": "min-w-36 col",
         "grow": "flex-1 min-w-0",
+        "full": "w-full",
     }
     CLUSTER_GRID = (
         "w-full flex flex-wrap items-center justify-center content-center gap-5 py-4"
@@ -188,4 +202,5 @@ class LayoutClass:
         "xs": "w-24 shrink-0",
         "sm": "w-28 shrink-0",
         "md": "w-32 shrink-0",
+        "full": "w-full",
     }

@@ -29,6 +29,9 @@
   --li2p-banner-text: #3F6E5B;
   --li2p-warn-bg: rgba(201, 165, 107, 0.09);
   --li2p-warn-border: rgba(201, 165, 107, 0.25);
+  --li2p-warning-bg: rgba(201, 165, 107, 0.11);
+  --li2p-warning-border: rgba(201, 165, 107, 0.34);
+  --li2p-warning-fg: #8C6A34;
 }
 
 body.body--dark {
@@ -60,6 +63,9 @@ body.body--dark {
   --li2p-banner-text: #A7D7C5;
   --li2p-warn-bg: rgba(201, 165, 107, 0.08);
   --li2p-warn-border: rgba(201, 165, 107, 0.22);
+  --li2p-warning-bg: rgba(201, 165, 107, 0.12);
+  --li2p-warning-border: rgba(201, 165, 107, 0.34);
+  --li2p-warning-fg: #E2C48D;
 }
 
 body {
@@ -259,6 +265,23 @@ body {
   border-color: var(--li2p-pill-draft-border);
   background: var(--li2p-pill-draft-bg);
 }
+.li2p-pill-ready {
+  color: var(--li2p-pill-pub-text);
+  border-color: var(--li2p-pill-pub-border);
+  background: var(--li2p-pill-pub-bg);
+}
+.li2p-pill-warning {
+  color: var(--li2p-warning-fg);
+  border-color: var(--li2p-warning-border);
+  background: var(--li2p-warning-bg);
+}
+.li2p-env-badge {
+  font-family: var(--li2p-font-mono);
+  font-size: 10.5px;
+  color: var(--li2p-text-secondary);
+  border-color: var(--li2p-border-strong);
+  background: var(--li2p-surface-subtle);
+}
 .q-btn {
   border-radius: 7px !important;
   font-weight: 400 !important;
@@ -303,6 +326,12 @@ body {
   background: var(--li2p-banner-bg) !important;
   border: 1px solid var(--li2p-banner-border);
   color: var(--li2p-banner-text) !important;
+  border-radius: 6px;
+}
+.li2p-banner-warning {
+  background: var(--li2p-warning-bg) !important;
+  border: 1px solid var(--li2p-warning-border);
+  color: var(--li2p-warning-fg) !important;
   border-radius: 6px;
 }
 .li2p-warn-box {

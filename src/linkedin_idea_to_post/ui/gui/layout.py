@@ -34,7 +34,7 @@ _ACCENT_CLASS_MAP: dict[CardAccent, str] = {
 class TabSpec:
     label: str
     icon: str
-    build: Callable[[], None]
+    build: Callable[[], Any]
 
 
 @dataclass(frozen=True)

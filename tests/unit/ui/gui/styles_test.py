@@ -4,12 +4,7 @@ import ast
 import re
 from pathlib import Path
 
-from linkedin_idea_to_post.ui.gui.styles import (
-    GLOBAL_CSS,
-    LayoutClass,
-    Props,
-    ThemeColor,
-)
+from linkedin_idea_to_post.ui.gui.styles import GLOBAL_CSS, LayoutClass
 
 
 def _extract_css_block_vars(css: str, selector: str) -> set[str]:
@@ -51,8 +46,3 @@ def test_styles_css_variables_and_tokens() -> None:
     assert "text-grey-6" not in LayoutClass.TABLE_HEADER_LABEL
     assert "text-grey-6" not in LayoutClass.TABLE_SORT_TRIGGER
     assert ".li2p-section-label" in GLOBAL_CSS
-    assert ThemeColor.PRIMARY == "primary"
-    assert ThemeColor.MUTED == "grey-7"
-    assert ThemeColor.NEUTRAL_BADGE == "blue-grey"
-    assert Props.DENSE == "dense"
-    assert Props.MENU_FIT == "fit"

@@ -17,12 +17,15 @@ from typing import Any, Literal
 
 from pydantic import SecretStr, ValidationError
 
+from linkedin_idea_to_post.app_context import AppContext, ContextBusyError
 from linkedin_idea_to_post.config import (
     EMBEDDING_MODEL_PRESETS,
     AppConfig,
+    detect_env_overrides,
+    ensure_app_dirs,
     resolve_secrets_path,
 )
-from linkedin_idea_to_post.config_store import ApiKeyAction
+from linkedin_idea_to_post.config_store import ApiKeyAction, save_config
 
 _SECRET_HINTS = ("key", "secret", "token", "password")
 _API_KEY_FIELD = "writer_llm.api_key"
@@ -250,3 +253,85 @@ class ConfigState:
 
         self.field_errors = {}
         return (built, {})
+
+
+NotificationTone = Literal["positive", "warning", "negative"]
+
+_BUSY_WARNING = (
+    "A background task is running. Wait for it to finish before applying "
+    "configuration changes."
+)
+_SAVED_BUT_BUSY_WARNING = (
+    "Settings were saved to disk, but a background task started before "
+    "they could be applied. Retry Save once the task completes."
+)
+
+
+@dataclass(frozen=True)
+class SaveResult:
+    """Outcome of validating, persisting, and applying a configuration edit."""
+
+    ok: bool
+    message: str
+    tone: NotificationTone
+
+
+def apply_config_save(ctx: AppContext, state: ConfigState) -> SaveResult:
+    """Validate, persist, and hot-reload edited configuration without NiceGUI coupling."""
+    if ctx.is_busy:
+        return SaveResult(ok=False, message=_BUSY_WARNING, tone="warning")
+
+    # Re-scan env overrides right before validation so vars set mid-edit remain locked.
+    state.sync_env_overrides(detect_env_overrides())
+    built, _errors = state.validate_and_build(ctx.config)
+    if built is None:
+        return SaveResult(
+            ok=False,
+            message="Please fix the highlighted configuration errors.",
+            tone="negative",
+        )
+
+    # Verify/create target directories before writing config or secrets on disk so an
+    # unwritable path fails cleanly without leaving broken settings persisted.
+    try:
+        ensure_app_dirs(built)
+    except OSError as exc:
+        return SaveResult(
+            ok=False,
+            message=f"Failed to prepare configuration directories: {exc}",
+            tone="negative",
+        )
+
+    action, new_key = state.resolve_api_key_action()
+    try:
+        save_config(
+            built,
+            state.resolved_path,
+            state.secrets_path,
+            api_key_action=action,
+            new_api_key=new_key,
+        )
+    except (OSError, ValueError) as exc:
+        return SaveResult(
+            ok=False,
+            message=f"Failed to save configuration: {exc}",
+            tone="negative",
+        )
+
+    try:
+        ctx.reload_config(built)
+    except ContextBusyError:
+        return SaveResult(ok=False, message=_SAVED_BUT_BUSY_WARNING, tone="warning")
+    except Exception as exc:
+        return SaveResult(
+            ok=False,
+            message=f"Failed to apply configuration: {exc}",
+            tone="negative",
+        )
+
+    state.cancel_edit()
+    return SaveResult(
+        ok=True,
+        message="Configuration saved and applied.",
+        tone="positive",
+    )
