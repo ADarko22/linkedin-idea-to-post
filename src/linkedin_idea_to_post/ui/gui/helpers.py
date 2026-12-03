@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.post_helpers import (
@@ -12,10 +12,22 @@ from linkedin_idea_to_post.domain.post_helpers import (
 )
 from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
 
+if TYPE_CHECKING:
+    from linkedin_idea_to_post.app_context import AppContext
 
-async def run_blocking[T](fn: Callable[[], T]) -> T:
+
+async def run_blocking[T](fn: Callable[[], T], *, ctx: AppContext | None = None) -> T:
     """Run synchronous I/O, embedding, or CrewAI calls off the event loop."""
-    return await asyncio.to_thread(fn)
+    if ctx is None:
+        return await asyncio.to_thread(fn)
+
+    def _tracked() -> T:
+        with ctx.track_task():
+            return fn()
+
+    # Track on both sides so cancelling the coroutine cannot mark ctx idle while the worker still runs.
+    with ctx.track_task():
+        return await asyncio.to_thread(_tracked)
 
 
 def apply_unicode_style_to_selection(

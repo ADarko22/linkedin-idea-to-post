@@ -10,7 +10,9 @@ from linkedin_idea_to_post.adapters.persistence.database import close_sqlite_con
 from linkedin_idea_to_post.app_context import AppContext
 from linkedin_idea_to_post.config import (
     AppConfig,
+    DraftingSettings,
     EmbeddingSettings,
+    LlmSettings,
     PersistenceSettings,
 )
 
@@ -21,10 +23,31 @@ def _make_config(tmp_path: Path, name: str, page_size: int) -> AppConfig:
             db_path=tmp_path / f"{name}.db",
             post_get_all_page_size=page_size,
         ),
+        drafting=DraftingSettings(),
         embedding=EmbeddingSettings(
             local_model_path=tmp_path / "models" / "all-MiniLM-L6-v2",
+            device="auto",
         ),
+        writer_llm=LlmSettings(temperature=0.5),
     )
+
+
+def _warm_all_services(ctx: AppContext) -> dict[str, object]:
+    """Populate all cached services without loading a real PyTorch embedding model."""
+    stub_embedding_generator = MagicMock(name="embedding_generator")
+    ctx.__dict__["embedding_generator"] = stub_embedding_generator
+    return {
+        "db_connection": ctx.db_connection,
+        "unit_of_work": ctx.unit_of_work,
+        "post_storage": ctx.post_storage,
+        "embedding_storage": ctx.embedding_storage,
+        "retriever": ctx.retriever,
+        "embedding_generator": stub_embedding_generator,
+        "post_store_manager": ctx.post_store_manager,
+        "draft_context_service": ctx.draft_context_service,
+        "draft_service": ctx.draft_service,
+        "csv_importer": ctx.csv_importer,
+    }
 
 
 def test_app_context_close_and_reload_config_invalidate_cached_services_and_close_db(
@@ -76,3 +99,236 @@ def test_close_sqlite_connection_ignores_cross_thread_programming_error() -> Non
     close_sqlite_connection(conn)
 
     conn.close.assert_called_once_with()
+
+
+def test_reload_config_writer_llm_only_invalidates_draft_service(
+    tmp_path: Path,
+) -> None:
+    cfg = _make_config(tmp_path, "app", page_size=15)
+    ctx = AppContext(config=cfg, offline=True)
+    try:
+        cached = _warm_all_services(ctx)
+        new_cfg = cfg.model_copy(
+            update={
+                "writer_llm": cfg.writer_llm.model_copy(update={"temperature": 0.9})
+            }
+        )
+
+        ctx.reload_config(new_cfg)
+
+        assert ctx.config == new_cfg
+        assert "draft_service" not in ctx.__dict__
+        assert ctx.__dict__["post_storage"] is cached["post_storage"]
+        assert ctx.__dict__["draft_context_service"] is cached["draft_context_service"]
+        assert ctx.__dict__["embedding_generator"] is cached["embedding_generator"]
+        assert ctx._db_connection is cached["db_connection"]
+        assert ctx._db_connection is not None
+        assert tuple(ctx._db_connection.execute("SELECT 1").fetchone()) == (1,)
+    finally:
+        ctx.close()
+
+
+def test_reload_config_drafting_only_invalidates_draft_context_service(
+    tmp_path: Path,
+) -> None:
+    cfg = _make_config(tmp_path, "app", page_size=15)
+    ctx = AppContext(config=cfg, offline=True)
+    try:
+        cached = _warm_all_services(ctx)
+        new_cfg = cfg.model_copy(
+            update={
+                "drafting": cfg.drafting.model_copy(update={"voice_examples_count": 7})
+            }
+        )
+
+        ctx.reload_config(new_cfg)
+
+        assert "draft_context_service" not in ctx.__dict__
+        assert ctx.__dict__["draft_service"] is cached["draft_service"]
+        assert ctx.__dict__["post_storage"] is cached["post_storage"]
+        assert ctx.__dict__["embedding_generator"] is cached["embedding_generator"]
+    finally:
+        ctx.close()
+
+
+def test_reload_config_storage_page_size_preserves_db_and_services_and_notifies(
+    tmp_path: Path,
+) -> None:
+    cfg = _make_config(tmp_path, "app", page_size=15)
+    ctx = AppContext(config=cfg, offline=True)
+    try:
+        cached = _warm_all_services(ctx)
+        events: list[tuple[AppConfig, set[str]]] = []
+        ctx.subscribe_config_changed(
+            lambda new_c, sections: events.append((new_c, set(sections)))
+        )
+
+        new_cfg = cfg.model_copy(
+            update={
+                "storage": cfg.storage.model_copy(update={"post_get_all_page_size": 40})
+            }
+        )
+        ctx.reload_config(new_cfg)
+
+        assert ctx._db_connection is cached["db_connection"]
+        for name, instance in cached.items():
+            if name == "db_connection":
+                continue
+            assert ctx.__dict__[name] is instance
+        assert len(events) == 1
+        assert events[0][0] == new_cfg
+        assert "storage" in events[0][1]
+    finally:
+        ctx.close()
+
+
+def test_reload_config_storage_db_path_closes_db_and_invalidates_db_dependents(
+    tmp_path: Path,
+) -> None:
+    cfg = _make_config(tmp_path, "first", page_size=15)
+    ctx = AppContext(config=cfg, offline=True)
+    try:
+        cached = _warm_all_services(ctx)
+        old_conn = ctx._db_connection
+        assert old_conn is not None
+        new_cfg = cfg.model_copy(
+            update={
+                "storage": cfg.storage.model_copy(
+                    update={"db_path": tmp_path / "other.db"}
+                )
+            }
+        )
+
+        ctx.reload_config(new_cfg)
+
+        assert ctx._db_connection is None
+        with pytest.raises(sqlite3.ProgrammingError):
+            old_conn.execute("SELECT 1")
+
+        for invalidated in (
+            "unit_of_work",
+            "post_storage",
+            "embedding_storage",
+            "retriever",
+            "post_store_manager",
+            "csv_importer",
+            "draft_context_service",
+        ):
+            assert invalidated not in ctx.__dict__
+
+        assert ctx.__dict__["draft_service"] is cached["draft_service"]
+        assert ctx.__dict__["embedding_generator"] is cached["embedding_generator"]
+    finally:
+        ctx.close()
+
+
+def test_reload_config_embedding_invalidates_embedding_dependents_only(
+    tmp_path: Path,
+) -> None:
+    cfg = _make_config(tmp_path, "app", page_size=15)
+    ctx = AppContext(config=cfg, offline=True)
+    try:
+        cached = _warm_all_services(ctx)
+        new_cfg = cfg.model_copy(
+            update={"embedding": cfg.embedding.model_copy(update={"device": "cpu"})}
+        )
+
+        ctx.reload_config(new_cfg)
+
+        for invalidated in (
+            "embedding_generator",
+            "post_store_manager",
+            "csv_importer",
+            "draft_context_service",
+        ):
+            assert invalidated not in ctx.__dict__
+
+        assert ctx._db_connection is cached["db_connection"]
+        assert ctx.__dict__["draft_service"] is cached["draft_service"]
+    finally:
+        ctx.close()
+
+
+def test_track_task_guards_reload_config_and_restores_busy_state(
+    tmp_path: Path,
+) -> None:
+    from linkedin_idea_to_post.app_context import ContextBusyError
+
+    cfg = _make_config(tmp_path, "app", page_size=15)
+    new_cfg = cfg.model_copy(
+        update={"writer_llm": cfg.writer_llm.model_copy(update={"temperature": 0.9})}
+    )
+    ctx = AppContext(config=cfg, offline=True)
+    try:
+        events: list[AppConfig] = []
+        ctx.subscribe_config_changed(lambda c, _sections: events.append(c))
+
+        assert ctx.is_busy is False
+        with ctx.track_task():
+            assert ctx.is_busy is True
+            with ctx.track_task():
+                assert ctx.is_busy is True
+            assert ctx.is_busy is True
+            with pytest.raises(ContextBusyError):
+                ctx.reload_config(new_cfg)
+            assert ctx.config == cfg
+            assert events == []
+        assert ctx.is_busy is False
+
+        with pytest.raises(RuntimeError, match="boom"):
+            with ctx.track_task():
+                assert ctx.is_busy is True
+                raise RuntimeError("boom")
+        assert ctx.is_busy is False
+    finally:
+        ctx.close()
+
+
+def test_subscribe_config_changed_notifies_isolates_errors_and_unsubscribes(
+    tmp_path: Path,
+) -> None:
+    cfg = _make_config(tmp_path, "app", page_size=15)
+    ctx = AppContext(config=cfg, offline=True)
+    try:
+        received_a: list[tuple[AppConfig, set[str]]] = []
+        received_b: list[tuple[AppConfig, set[str]]] = []
+
+        def failing_listener(_c: AppConfig, _sections: object) -> None:
+            raise RuntimeError("subscriber failure")
+
+        unsub_fail = ctx.subscribe_config_changed(failing_listener)
+        unsub_a = ctx.subscribe_config_changed(
+            lambda c, sections: received_a.append((c, set(sections)))
+        )
+        unsub_b = ctx.subscribe_config_changed(
+            lambda c, sections: received_b.append((c, set(sections)))
+        )
+
+        cfg2 = cfg.model_copy(
+            update={
+                "drafting": cfg.drafting.model_copy(update={"draft_history_limit": 8})
+            }
+        )
+        ctx.reload_config(cfg2)
+
+        assert received_a == [(cfg2, {"drafting"})]
+        assert received_b == [(cfg2, {"drafting"})]
+
+        # Unsubscribing stops future notifications and calling twice is a safe no-op
+        unsub_a()
+        unsub_a()
+
+        cfg3 = cfg2.model_copy(
+            update={
+                "writer_llm": cfg2.writer_llm.model_copy(update={"temperature": 0.2})
+            }
+        )
+        ctx.reload_config(cfg3)
+
+        assert received_a == [(cfg2, {"drafting"})]
+        assert received_b == [(cfg2, {"drafting"}), (cfg3, {"writer_llm"})]
+
+        unsub_fail()
+        unsub_b()
+    finally:
+        ctx.close()

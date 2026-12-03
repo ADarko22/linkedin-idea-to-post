@@ -1,12 +1,24 @@
 from __future__ import annotations
 
 import ast
+import asyncio
+import threading
+import time
 from pathlib import Path
 
+import pytest
+
+from linkedin_idea_to_post.app_context import AppContext
+from linkedin_idea_to_post.config import (
+    AppConfig,
+    EmbeddingSettings,
+    PersistenceSettings,
+)
 from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
 from linkedin_idea_to_post.ui.gui.helpers import (
     apply_unicode_style_to_selection,
     find_textarea_js,
+    run_blocking,
     toggle_post_sort,
     utf16_offset,
 )
@@ -67,3 +79,85 @@ def test_toggle_post_sort_switches_field_and_direction() -> None:
 
     by2, direction2 = toggle_post_sort(by, direction, PostSortField.WORD_COUNT)
     assert (by2, direction2) == (PostSortField.WORD_COUNT, SortDirection.DESC)
+
+
+def test_run_blocking_tracks_context_busy_state_across_completion_and_error(
+    tmp_path: Path,
+) -> None:
+    ctx = AppContext(
+        config=AppConfig(
+            storage=PersistenceSettings(db_path=tmp_path / "helpers.db"),
+            embedding=EmbeddingSettings(local_model_path=tmp_path / "models" / "m"),
+        ),
+        offline=True,
+    )
+    main_thread = threading.current_thread()
+    observed: list[tuple[bool, bool]] = []
+
+    def ok_work() -> str:
+        observed.append((ctx.is_busy, threading.current_thread() is not main_thread))
+        return "ok"
+
+    def failing_work() -> None:
+        observed.append((ctx.is_busy, threading.current_thread() is not main_thread))
+        raise RuntimeError("worker failed")
+
+    async def exercise() -> str:
+        assert await run_blocking(lambda: 42) == 42
+        result = await run_blocking(ok_work, ctx=ctx)
+        assert ctx.is_busy is False
+        with pytest.raises(RuntimeError, match="worker failed"):
+            await run_blocking(failing_work, ctx=ctx)
+        assert ctx.is_busy is False
+        return result
+
+    try:
+        assert asyncio.run(exercise()) == "ok"
+        assert observed == [(True, True), (True, True)]
+    finally:
+        ctx.close()
+
+
+def test_run_blocking_stays_busy_after_cancel_until_worker_finishes(
+    tmp_path: Path,
+) -> None:
+    ctx = AppContext(
+        config=AppConfig(
+            storage=PersistenceSettings(db_path=tmp_path / "helpers_cancel.db"),
+            embedding=EmbeddingSettings(local_model_path=tmp_path / "models" / "m"),
+        ),
+        offline=True,
+    )
+    release = threading.Event()
+
+    async def exercise() -> None:
+        loop = asyncio.get_running_loop()
+        started = asyncio.Event()
+
+        def blocking_work() -> str:
+            loop.call_soon_threadsafe(started.set)
+            assert release.wait(timeout=5.0)
+            return "done"
+
+        task = asyncio.create_task(run_blocking(blocking_work, ctx=ctx))
+        try:
+            await asyncio.wait_for(started.wait(), timeout=5.0)
+            assert ctx.is_busy is True
+
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+            assert ctx.is_busy is True
+        finally:
+            release.set()
+
+        deadline = time.monotonic() + 5.0
+        while ctx.is_busy and time.monotonic() < deadline:
+            await asyncio.sleep(0.005)
+        assert ctx.is_busy is False
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        ctx.close()

@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import logging
+import threading
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import TYPE_CHECKING
@@ -41,6 +45,45 @@ from linkedin_idea_to_post.use_case.post_management.post_post_management_service
 if TYPE_CHECKING:
     import sqlite3
 
+logger = logging.getLogger(__name__)
+
+ConfigChangeCallback = Callable[[AppConfig, frozenset[str]], None]
+
+_DB_DEPENDENT_SERVICES: tuple[str, ...] = (
+    "unit_of_work",
+    "post_storage",
+    "embedding_storage",
+    "retriever",
+    "post_store_manager",
+    "csv_importer",
+    "draft_context_service",
+)
+_EMBEDDING_DEPENDENT_SERVICES: tuple[str, ...] = (
+    "embedding_generator",
+    "post_store_manager",
+    "csv_importer",
+    "draft_context_service",
+)
+
+
+class ContextBusyError(RuntimeError):
+    """Raised when configuration reload is attempted while background tasks are active."""
+
+    def __init__(
+        self,
+        message: str = "Cannot apply configuration while a background task is running.",
+    ) -> None:
+        super().__init__(message)
+
+
+def diff_config_sections(old: AppConfig, new: AppConfig) -> frozenset[str]:
+    """Return the names of top-level AppConfig sections whose values differ."""
+    return frozenset(
+        section
+        for section in AppConfig.model_fields
+        if getattr(old, section) != getattr(new, section)
+    )
+
 
 @dataclass
 class AppContext:
@@ -49,6 +92,13 @@ class AppContext:
     config: AppConfig
     offline: bool = False
     _db_connection: sqlite3.Connection | None = field(default=None, repr=False)
+    _active_tasks: int = field(default=0, init=False, repr=False)
+    _task_lock: threading.Lock = field(
+        default_factory=threading.Lock, init=False, repr=False
+    )
+    _config_listeners: list[ConfigChangeCallback] = field(
+        default_factory=list, init=False, repr=False
+    )
 
     def __post_init__(self) -> None:
         ensure_app_dirs(self.config)
@@ -112,7 +162,54 @@ class AppContext:
             post_store_manager=self.post_store_manager,
         )
 
-    def _invalidate_cached_services(self) -> None:
+    @property
+    def is_busy(self) -> bool:
+        with self._task_lock:
+            return self._active_tasks > 0
+
+    @contextmanager
+    def track_task(self) -> Iterator[None]:
+        with self._task_lock:
+            self._active_tasks += 1
+        try:
+            yield
+        finally:
+            with self._task_lock:
+                self._active_tasks -= 1
+
+    def subscribe_config_changed(
+        self, callback: ConfigChangeCallback
+    ) -> Callable[[], None]:
+        """Register a listener notified after config reloads; returns an idempotent unsubscribe closure."""
+        with self._task_lock:
+            self._config_listeners.append(callback)
+        active = True
+
+        def unsubscribe() -> None:
+            nonlocal active
+            with self._task_lock:
+                if not active:
+                    return
+                active = False
+                try:
+                    self._config_listeners.remove(callback)
+                except ValueError:
+                    pass
+
+        return unsubscribe
+
+    def _close_db_connection(self) -> None:
+        if self._db_connection is not None:
+            try:
+                close_sqlite_connection(self._db_connection)
+            finally:
+                self._db_connection = None
+
+    def _invalidate_cached_services(self, names: Iterable[str] | None = None) -> None:
+        if names is not None:
+            for name in names:
+                self.__dict__.pop(name, None)
+            return
         for cls in type(self).__mro__:
             for attr, descriptor in cls.__dict__.items():
                 if isinstance(descriptor, cached_property):
@@ -120,18 +217,41 @@ class AppContext:
 
     def close(self) -> None:
         try:
-            if self._db_connection is not None:
-                try:
-                    close_sqlite_connection(self._db_connection)
-                finally:
-                    self._db_connection = None
+            self._close_db_connection()
         finally:
             self._invalidate_cached_services()
 
-    def reload_config(self, new_config: AppConfig) -> None:
-        self.close()
-        ensure_app_dirs(new_config)
-        self.config = new_config
+    def reload_config(self, new_config: AppConfig) -> frozenset[str]:
+        with self._task_lock:
+            if self._active_tasks > 0:
+                raise ContextBusyError()
+
+            changed = diff_config_sections(self.config, new_config)
+            ensure_app_dirs(new_config)
+
+            to_invalidate: set[str] = set()
+            if self.config.storage.db_path != new_config.storage.db_path:
+                self._close_db_connection()
+                to_invalidate.update(_DB_DEPENDENT_SERVICES)
+            if "embedding" in changed:
+                to_invalidate.update(_EMBEDDING_DEPENDENT_SERVICES)
+            if "drafting" in changed:
+                to_invalidate.add("draft_context_service")
+            if "writer_llm" in changed:
+                to_invalidate.add("draft_service")
+
+            self._invalidate_cached_services(to_invalidate)
+            self.config = new_config
+            listeners = list(self._config_listeners) if changed else []
+
+        # Notify outside _task_lock so listeners can safely inspect context state.
+        for listener in listeners:
+            try:
+                listener(new_config, changed)
+            except Exception:
+                logger.exception("Config change listener %r failed", listener)
+
+        return changed
 
 
 def build_app_context(*, offline: bool = False) -> AppContext:
