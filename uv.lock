@@ -1516,6 +1516,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "rich" },
     { name = "sentence-transformers" },
+    { name = "tomli-w" },
     { name = "torch" },
 ]
 
@@ -1539,6 +1540,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.16.2" },
     { name = "rich", specifier = "<15.0.0" },
     { name = "sentence-transformers", specifier = ">=2.2.0" },
+    { name = "tomli-w", specifier = ">=1.0.0" },
     { name = "torch", specifier = ">=2.0.0" },
 ]
 

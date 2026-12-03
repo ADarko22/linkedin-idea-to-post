@@ -17,6 +17,7 @@ dependencies = [
     "pydantic-settings>=2.16.2",
     "rich<15.0.0",
     "sentence-transformers>=2.2.0",
+    "tomli-w>=1.0.0",
     "torch>=2.0.0",
 ]
 

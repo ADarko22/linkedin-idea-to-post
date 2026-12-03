@@ -23,7 +23,7 @@ def build_llm(llm_settings: LlmSettings | None, offline: bool = False) -> BaseLL
     if not api_key:
         raise ConfigurationError(
             "LLM API key is missing.",
-            hint="Set the appropriate LLM_API_KEY in your environment.",
+            hint="Configure your API key in Settings or set WRITER_LLM__API_KEY.",
         )
 
     return LLM(

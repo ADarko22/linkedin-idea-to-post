@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import SecretStr
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
@@ -46,6 +47,12 @@ def _build_errors_table(
     return table
 
 
+def _format_config_value(value: Any) -> str:
+    if isinstance(value, SecretStr):
+        return "********" if value.get_secret_value().strip() else "—"
+    return str(value)
+
+
 def render_config(console: Console, config: AppConfig) -> None:
     table = Table(
         title="[bold cyan]Application Configuration[/bold cyan]",
@@ -57,13 +64,15 @@ def render_config(console: Console, config: AppConfig) -> None:
     table.add_column("Value", style="yellow")
 
     for section_name, section_model in vars(config).items():
+        if section_model is None:
+            continue
         items: Any = (
             section_model.model_dump().items()
             if hasattr(section_model, "model_dump")
             else vars(section_model).items()
         )
         for key, value in items:
-            table.add_row(section_name, key, str(value))
+            table.add_row(section_name, key, Text(_format_config_value(value)))
 
     console.print(table)
 

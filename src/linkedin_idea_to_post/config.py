@@ -1,28 +1,82 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
+from collections.abc import Mapping
 from contextvars import ContextVar
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from platformdirs import user_data_path
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic.fields import FieldInfo
 from pydantic_settings import (
     BaseSettings,
+    EnvSettingsSource,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
-    TomlConfigSettingsSource,
 )
-
-from linkedin_idea_to_post.domain import query, retrieval
 
 APP_NAME = "linkedin-idea-to-post"
 APP_DIR = user_data_path(APP_NAME, appauthor=False)
+DEFAULT_EMBEDDING_MODEL = "BAAI/bge-large-en-v1.5"
+EmbeddingDevice = Literal["auto", "cpu", "cuda", "mps"]
+
 _TOML_OVERRIDE: ContextVar[dict[str, Any] | None] = ContextVar(
     "_TOML_OVERRIDE", default=None
 )
+
+
+@dataclass(frozen=True)
+class EmbeddingModelPreset:
+    model_name: str
+    label: str
+    description: str
+    size_hint: str
+
+
+EMBEDDING_MODEL_PRESETS: tuple[EmbeddingModelPreset, ...] = (
+    EmbeddingModelPreset(
+        model_name=DEFAULT_EMBEDDING_MODEL,
+        label="BGE Large EN v1.5 (Highest quality)",
+        description="Best semantic retrieval quality for English posts; larger download and memory footprint.",
+        size_hint="~1.3 GB",
+    ),
+    EmbeddingModelPreset(
+        model_name="BAAI/bge-base-en-v1.5",
+        label="BGE Base EN v1.5 (Balanced)",
+        description="Strong retrieval accuracy with lower memory usage and faster local embedding.",
+        size_hint="~440 MB",
+    ),
+    EmbeddingModelPreset(
+        model_name="BAAI/bge-small-en-v1.5",
+        label="BGE Small EN v1.5 (Fast & compact)",
+        description="Lightweight BGE model well suited to CPU-only machines and quick startup.",
+        size_hint="~130 MB",
+    ),
+    EmbeddingModelPreset(
+        model_name="all-MiniLM-L6-v2",
+        label="MiniLM L6 v2 (Ultra-lightweight)",
+        description="Very fast general-purpose sentence embeddings with minimal disk and RAM footprint.",
+        size_hint="~90 MB",
+    ),
+)
+
+
+def default_local_model_path(model_name: str, base_dir: Path | None = None) -> Path:
+    root = base_dir if base_dir is not None else APP_DIR
+    segments = [
+        segment.strip()
+        for segment in model_name.replace("\\", "/").split("/")
+        if segment.strip()
+    ]
+    raw_slug = segments[-1] if segments else ""
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_slug).strip("._")
+    if not slug or slug in {".", ".."}:
+        slug = "model"
+    return root / "models" / slug
 
 
 def ensure_app_dirs(config: AppConfig) -> None:
@@ -34,12 +88,31 @@ def ensure_app_dirs(config: AppConfig) -> None:
 def resolve_config_path(explicit_path: Path | None = None) -> Path:
     if explicit_path is not None:
         return explicit_path
-    if env_path := os.getenv("LI2P_CONFIG"):
+    if env_path := os.getenv("LI2P_CONFIG", "").strip():
         return Path(env_path).expanduser()
     config_toml = "config.toml"
     if Path(config_toml).is_file():
         return Path(config_toml).resolve()
     return APP_DIR / config_toml
+
+
+def resolve_secrets_path(explicit_path: Path | None = None) -> Path:
+    if explicit_path is not None:
+        return explicit_path
+    return APP_DIR / "secrets.toml"
+
+
+def _deep_merge_dicts(
+    base: dict[str, Any], override: Mapping[str, Any]
+) -> dict[str, Any]:
+    merged = dict(base)
+    for key, value in override.items():
+        existing = merged.get(key)
+        if isinstance(existing, dict) and isinstance(value, Mapping):
+            merged[key] = _deep_merge_dicts(existing, value)
+        else:
+            merged[key] = value
+    return merged
 
 
 class _MappingSettingsSource(PydanticBaseSettingsSource):
@@ -56,6 +129,29 @@ class _MappingSettingsSource(PydanticBaseSettingsSource):
         return dict(self._data)
 
 
+def _load_merged_toml_files(toml_files: tuple[Path, ...]) -> dict[str, Any]:
+    merged: dict[str, Any] = {}
+    for path in toml_files:
+        if not path.is_file():
+            continue
+        with path.open("rb") as fh:
+            parsed = tomllib.load(fh)
+        merged = _deep_merge_dicts(merged, parsed)
+    return merged
+
+
+class _NonBlankEnvSettingsSource(EnvSettingsSource):
+    """Omits blank/whitespace environment variables so lower-priority sources apply."""
+
+    def _load_env_vars(self) -> Mapping[str, str | None]:
+        raw = super()._load_env_vars()
+        return {
+            key: value
+            for key, value in raw.items()
+            if value is not None and value.strip()
+        }
+
+
 def load_config_from_toml_text(raw_text: str) -> AppConfig:
     """Parse TOML text into AppConfig while preserving environment variable overrides."""
     parsed = tomllib.loads(raw_text)
@@ -68,41 +164,92 @@ def load_config_from_toml_text(raw_text: str) -> AppConfig:
 
 class PersistenceSettings(BaseModel):
     db_path: Path = Field(default=APP_DIR / "archive.db")
-    post_retrieval_max_results: int = Field(default=retrieval.DEFAULT_MAX_RESULTS)
-    post_get_all_page_size: int = Field(default=query.DEFAULT_PAGE_SIZE)
+    post_get_all_page_size: int = Field(default=10, ge=1, le=200)
+
+    @field_validator("db_path", mode="before")
+    @classmethod
+    def _validate_db_path_not_blank(cls, value: Any) -> Any:
+        # Reject blank strings before pathlib turns "" into Path(".").
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                raise ValueError("db_path cannot be blank.")
+            return stripped
+        return value
 
 
 class EmbeddingSettings(BaseModel):
-    # Some of possible models: BAAI/bge-large-en-v1.5, all-MiniLM-L6-v2
-    model_name: str = Field(default="BAAI/bge-large-en-v1.5")
-    local_model_path: Path = Field(default=APP_DIR / "models" / "all-MiniLM-L6-v2")
-    # device represents the hardware execution device.
-    # PyTorch supports "cpu" (universal CPUs), "cuda" (NVIDIA GPU), "mps" (Apple Silicon integrated GPU)
-    device: str = "cpu"
+    model_name: str = Field(default=DEFAULT_EMBEDDING_MODEL)
+    local_model_path: Path = Field(
+        default_factory=lambda: default_local_model_path(DEFAULT_EMBEDDING_MODEL)
+    )
+    # PyTorch execution device: "auto" selects cuda -> mps -> cpu at runtime.
+    device: EmbeddingDevice = "auto"
+
+    @field_validator("model_name")
+    @classmethod
+    def _validate_model_name_not_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Embedding model_name must not be empty.")
+        return stripped
+
+    @model_validator(mode="before")
+    @classmethod
+    def _derive_local_model_path(cls, data: Any) -> Any:
+        # Derive local_model_path from model_name when omitted or blank so the static type stays Path.
+        if not isinstance(data, Mapping):
+            return data
+        raw_path = data.get("local_model_path")
+        if raw_path is not None and not (
+            isinstance(raw_path, str) and not raw_path.strip()
+        ):
+            return data
+        model_name = data.get("model_name", DEFAULT_EMBEDDING_MODEL)
+        if isinstance(model_name, str) and model_name.strip():
+            return {
+                **data,
+                "local_model_path": default_local_model_path(model_name),
+            }
+        return data
 
 
 class DraftingSettings(BaseModel):
-    voice_examples_count: int = Field(default=3)
-    knowledge_examples_count: int = Field(default=5)
-    draft_history_limit: int = Field(default=10, ge=1)
+    voice_examples_count: int = Field(default=3, ge=0, le=10)
+    knowledge_examples_count: int = Field(default=5, ge=0, le=20)
+    draft_history_limit: int = Field(default=5, ge=1, le=10)
 
 
 class LlmSettings(BaseModel):
-    api_key: SecretStr = Field(
-        default_factory=lambda: SecretStr(os.getenv("LLM_API_KEY", ""))
-    )
+    api_key: SecretStr = Field(default_factory=lambda: SecretStr(""))
     model: str = Field(default="gemini/gemini-3.5-flash-lite")
-    temperature: float = Field(default=0.2)
-    max_tokens: int = Field(default=4096)
+    temperature: float = Field(default=0.5, ge=0.0, le=2.0)
+    max_tokens: int = Field(default=4096, ge=128, le=65536)
+
+    @field_validator("model")
+    @classmethod
+    def _validate_model_not_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("LLM model must not be empty.")
+        return stripped
+
+    @property
+    def has_api_key(self) -> bool:
+        return bool(self.api_key.get_secret_value().strip())
 
 
 class AppConfig(BaseSettings):
     storage: PersistenceSettings = Field(default_factory=PersistenceSettings)
     drafting: DraftingSettings = Field(default_factory=DraftingSettings)
     embedding: EmbeddingSettings = Field(default_factory=EmbeddingSettings)
-    writer_llm: LlmSettings | None = None
+    writer_llm: LlmSettings = Field(default_factory=LlmSettings)
 
     model_config = SettingsConfigDict(env_nested_delimiter="__")
+
+    @property
+    def has_api_key(self) -> bool:
+        return self.writer_llm.has_api_key
 
     @classmethod
     def settings_customise_sources(
@@ -114,17 +261,58 @@ class AppConfig(BaseSettings):
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         override_data = _TOML_OVERRIDE.get()
-        toml_source: PydanticBaseSettingsSource = (
-            _MappingSettingsSource(settings_cls, override_data)
+        toml_data = (
+            override_data
             if override_data is not None
-            else TomlConfigSettingsSource(settings_cls, toml_file=resolve_config_path())
+            else _load_merged_toml_files(
+                (resolve_config_path(), resolve_secrets_path())
+            )
         )
         return (
             init_settings,
-            env_settings,
+            _NonBlankEnvSettingsSource(settings_cls, env_nested_delimiter="__"),
             dotenv_settings,
-            toml_source,
+            _MappingSettingsSource(settings_cls, toml_data),
         )
+
+
+def _valid_nested_config_fields() -> dict[str, frozenset[str]]:
+    fields_by_section: dict[str, frozenset[str]] = {}
+    for section_name, field_info in AppConfig.model_fields.items():
+        annotation = field_info.annotation
+        if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+            fields_by_section[section_name] = frozenset(annotation.model_fields)
+    return fields_by_section
+
+
+def detect_env_overrides(
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Return dotted config keys actively overridden by environment variables.
+
+    Maps nested ``SECTION__FIELD`` variables to ``"section.field"`` and
+    ``LI2P_CONFIG`` to ``"config_path"``.
+    """
+    env = os.environ if environ is None else environ
+    valid_sections = _valid_nested_config_fields()
+    overrides: dict[str, str] = {}
+
+    for env_key, raw_value in env.items():
+        if not raw_value.strip():
+            continue
+
+        if env_key == "LI2P_CONFIG":
+            overrides["config_path"] = env_key
+            continue
+
+        parts = env_key.lower().split("__")
+        if len(parts) != 2:
+            continue
+        section, field = parts
+        if field in valid_sections.get(section, ()):
+            overrides[f"{section}.{field}"] = env_key
+
+    return overrides
 
 
 class ConfigurationError(Exception):

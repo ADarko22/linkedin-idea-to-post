@@ -1,6 +1,5 @@
 from collections.abc import Callable
 from datetime import UTC, datetime
-from pathlib import Path
 
 import numpy as np
 from sentence_transformers import SentenceTransformer
@@ -11,24 +10,43 @@ from linkedin_idea_to_post.domain.post import Post, PostEmbedding
 from linkedin_idea_to_post.domain.post_helpers import sanitize_body
 
 
-def _retrieve_embedding_model(embedding_settings: EmbeddingSettings) -> str | Path:
+def resolve_torch_device(device: str) -> str:
+    """Resolve 'auto' to the best available PyTorch accelerator; pass explicit devices through."""
+    if device != "auto":
+        return device
+
+    import torch
+
+    if torch.cuda.is_available():
+        return "cuda"
+    mps_backend = getattr(torch.backends, "mps", None)
+    if mps_backend is not None and mps_backend.is_available():
+        return "mps"
+    return "cpu"
+
+
+def _load_or_download_model(
+    embedding_settings: EmbeddingSettings,
+    resolved_device: str,
+) -> SentenceTransformer:
     local_model_path = embedding_settings.local_model_path
+    if local_model_path.is_dir() and any(local_model_path.iterdir()):
+        return SentenceTransformer(
+            model_name_or_path=str(local_model_path),
+            device=resolved_device,
+        )
 
-    # Check if local path already exists and has files
-    if local_model_path.exists() and any(local_model_path.iterdir()):
-        return local_model_path
-
-    # If not found locally, download using the model name string
     print(
         f"Model not found at {local_model_path}. Downloading {embedding_settings.model_name}..."
     )
-    temp_model = SentenceTransformer(embedding_settings.model_name)
-
-    # Save weights locally for future offline runs
+    model = SentenceTransformer(
+        embedding_settings.model_name,
+        device=resolved_device,
+    )
+    # Persist weights locally for offline runs and return the loaded instance directly.
     local_model_path.mkdir(parents=True, exist_ok=True)
-    temp_model.save(str(local_model_path))
-
-    return embedding_settings.model_name
+    model.save(str(local_model_path))
+    return model
 
 
 class PyTorchEmbeddingGenerator(EmbeddingGenerator):
@@ -37,10 +55,9 @@ class PyTorchEmbeddingGenerator(EmbeddingGenerator):
         embedding_settings: EmbeddingSettings,
         timestamp_provider: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
-        embedding_model = _retrieve_embedding_model(embedding_settings)
-        self._sentence_transformer = SentenceTransformer(
-            model_name_or_path=embedding_model,
-            device=embedding_settings.device,
+        resolved_device = resolve_torch_device(embedding_settings.device)
+        self._sentence_transformer = _load_or_download_model(
+            embedding_settings, resolved_device
         )
         self._embedding_settings = embedding_settings
         self._timestamp_provider = timestamp_provider

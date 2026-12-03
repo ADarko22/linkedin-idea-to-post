@@ -1,10 +1,14 @@
 from io import StringIO
+from pathlib import Path
 
+from pydantic import SecretStr
 from rich.console import Console
 
+from linkedin_idea_to_post.config import AppConfig, LlmSettings, PersistenceSettings
 from linkedin_idea_to_post.domain.insights import TopicCluster
 from linkedin_idea_to_post.ui.cli.formatting import (
     format_body_for_rich,
+    render_config,
     render_dry_run_draft,
     render_hashtag_clusters,
     render_post_panel,
@@ -56,3 +60,45 @@ def test_render_hashtag_clusters_renders_table_and_empty_message() -> None:
     assert "12" in output
     assert "#python" in output
     assert "7" in output
+
+
+def test_render_config_masks_non_empty_api_key() -> None:
+    raw_secret = "sk-top-secret-12345"
+    cfg = AppConfig(writer_llm=LlmSettings(api_key=SecretStr(raw_secret)))
+    buf = StringIO()
+    console = Console(file=buf, force_terminal=False, width=120)
+
+    render_config(console, cfg)
+
+    output = buf.getvalue()
+    assert raw_secret not in output
+    api_key_lines = [line for line in output.splitlines() if "api_key" in line]
+    assert len(api_key_lines) == 1
+    assert "*" in api_key_lines[0]
+
+
+def test_render_config_handles_empty_api_key_cleanly() -> None:
+    cfg = AppConfig(writer_llm=LlmSettings(api_key=SecretStr("")))
+    buf = StringIO()
+    console = Console(file=buf, force_terminal=False, width=120)
+
+    render_config(console, cfg)
+
+    output = buf.getvalue()
+    assert "writer_llm" in output
+    api_key_lines = [line for line in output.splitlines() if "api_key" in line]
+    assert len(api_key_lines) == 1
+    assert "*" not in api_key_lines[0]
+    assert "—" in api_key_lines[0]
+
+
+def test_render_config_preserves_brackets_in_values() -> None:
+    bracketed_path = Path("/tmp/[red]workspace[/red]/archive.db")
+    cfg = AppConfig(storage=PersistenceSettings(db_path=bracketed_path))
+    buf = StringIO()
+    console = Console(file=buf, force_terminal=False, width=140)
+
+    render_config(console, cfg)
+
+    output = buf.getvalue()
+    assert str(bracketed_path) in output
