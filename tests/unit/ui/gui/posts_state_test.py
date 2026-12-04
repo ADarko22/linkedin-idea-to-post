@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
+from linkedin_idea_to_post.config import AppConfig, PersistenceSettings
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.query import MatchMode, PostSortField, SortDirection
 from linkedin_idea_to_post.ui.gui.helpers import PageCursor, PostFilterValues
@@ -155,3 +156,29 @@ def test_page_cursor_and_filter_date_bounds() -> None:
     start, end = filters.to_date_bounds()
     assert start == datetime(2026, 3, 1, tzinfo=UTC)
     assert end is None
+
+
+def test_posts_state_sync_config_handles_page_size_and_db_change() -> None:
+    state = PostsState(limit=10, page=3)
+    state.set_hashtag_selected("python", True)
+    state.next_page()
+    assert state.page == 2
+
+    same_cfg = AppConfig(storage=PersistenceSettings(post_get_all_page_size=10))
+    assert state.sync_config(same_cfg) is False
+    assert state.limit == 10
+    assert state.page == 2
+    assert state.hashtags.values == ["python"]
+
+    resized_cfg = AppConfig(storage=PersistenceSettings(post_get_all_page_size=25))
+    assert state.sync_config(resized_cfg) is True
+    assert state.limit == 25
+    assert state.page == 1
+    assert state.hashtags.values == ["python"]
+
+    state.next_page()
+    assert state.page == 2
+    assert state.sync_config(resized_cfg, db_changed=True) is True
+    assert state.limit == 25
+    assert state.page == 1
+    assert state.hashtags.values == []

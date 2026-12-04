@@ -172,7 +172,7 @@ def build_import_tab(ctx: AppContext) -> None:
 
         async def _parse() -> None:
             try:
-                prepared = await run_blocking(_run_parse)
+                prepared = await run_blocking(_run_parse, ctx=ctx)
             except (UnicodeDecodeError, OSError) as exc:
                 ui.notify(f"Failed to read CSV: {exc}", type="negative")
                 return
@@ -190,7 +190,8 @@ def build_import_tab(ctx: AppContext) -> None:
         async def _import() -> None:
             try:
                 result = await run_blocking(
-                    lambda: ctx.csv_importer.commit_posts(selected)
+                    lambda: ctx.csv_importer.commit_posts(selected),
+                    ctx=ctx,
                 )
             except Exception as exc:
                 ui.notify(f"Failed to import posts: {exc}", type="negative")

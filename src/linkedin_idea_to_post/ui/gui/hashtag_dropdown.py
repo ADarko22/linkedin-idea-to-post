@@ -110,6 +110,22 @@ class HashtagDropdownFilter:
         finally:
             self._syncing = False
 
+    def sync_config(self, page_size: int, *, reset: bool = False) -> None:
+        if not self._state.sync_page_size(page_size, reset=reset):
+            return
+        self._cancel_search_timer()
+        if reset and self._filter_input.value:
+            self._syncing = True
+            try:
+                self._filter_input.set_value("")
+            finally:
+                self._syncing = False
+        self._fetch_failed = False
+        self._checkboxes.clear()
+        self._items_scroll.clear()
+        self._menu.close()
+        self._sync_fetch_controls()
+
     def _sync_clear_button(self, selected_count: int) -> None:
         supports_clear = self._on_clear_hashtags is not None
         self._clear_btn.set_visibility(supports_clear)
@@ -149,18 +165,22 @@ class HashtagDropdownFilter:
             return
         await self._execute_fetch(req)
 
-    async def _on_search_changed(self, event: Any) -> None:
+    def _on_search_changed(self, event: Any) -> Awaitable[None] | None:
+        # Check _syncing synchronously so programmatic clearing in sync_config
+        # never schedules a search or debounce timer.
+        if self._syncing:
+            return None
         self._cancel_search_timer()
         raw = (event.value or "").strip()
         if not raw:
-            await self._apply_search(None)
-            return
+            return self._apply_search(None)
 
         async def _debounced_search() -> None:
             self._search_timer = None
             await self._apply_search(raw)
 
         self._search_timer = ui.timer(0.25, _debounced_search, once=True)
+        return None
 
     async def _apply_search(self, raw: str | None) -> None:
         req = self._state.start_search(raw)
@@ -183,8 +203,12 @@ class HashtagDropdownFilter:
             self._state.fail_fetch(req.seq)
             if req.seq == self._state.fetch_seq:
                 self._fetch_failed = True
-                self._sync_fetch_controls()
+                if not self._items_scroll.is_deleted:
+                    self._sync_fetch_controls()
             raise
+
+        if self._items_scroll.is_deleted:
+            return
 
         result = self._state.apply_fetch_result(
             req.seq,

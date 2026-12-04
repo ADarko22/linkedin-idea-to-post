@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import logging
 import threading
 import time
 from pathlib import Path
@@ -16,6 +17,7 @@ from linkedin_idea_to_post.config import (
 )
 from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
 from linkedin_idea_to_post.ui.gui.helpers import (
+    TaskTracker,
     apply_unicode_style_to_selection,
     find_textarea_js,
     run_blocking,
@@ -161,3 +163,52 @@ def test_run_blocking_stays_busy_after_cancel_until_worker_finishes(
         asyncio.run(exercise())
     finally:
         ctx.close()
+
+
+def test_task_tracker_schedules_logs_failures_and_cancels(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    tracker = TaskTracker()
+
+    async def noop() -> None:
+        return None
+
+    # Outside a running event loop, schedule closes the coroutine cleanly and returns None.
+    assert tracker.schedule(noop()) is None
+
+    async def exercise() -> None:
+        started = asyncio.Event()
+        cancelled = False
+
+        async def long_running() -> None:
+            nonlocal cancelled
+            started.set()
+            try:
+                await asyncio.sleep(10)
+            except asyncio.CancelledError:
+                cancelled = True
+                raise
+
+        async def failing() -> None:
+            raise RuntimeError("boom")
+
+        with caplog.at_level(logging.ERROR):
+            t_long = tracker.schedule(long_running())
+            t_fail = tracker.schedule(failing())
+            assert t_long is not None and t_fail is not None
+
+            await started.wait()
+            await asyncio.gather(t_fail, return_exceptions=True)
+            tracker.cancel_all()
+            await asyncio.gather(t_long, return_exceptions=True)
+            # Let done callbacks settle
+            await asyncio.sleep(0)
+
+        assert cancelled is True
+
+    asyncio.run(exercise())
+    error_records = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(error_records) == 1
+    assert "Background UI task failed" in error_records[0].getMessage()
+    assert error_records[0].exc_info is not None
+    assert isinstance(error_records[0].exc_info[1], RuntimeError)

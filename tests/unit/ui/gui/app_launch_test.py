@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import socket
 
-from linkedin_idea_to_post.ui.gui.app import resolve_gui_port, should_open_browser
+from linkedin_idea_to_post.ui.gui.app import (
+    _can_dev_reload,
+    resolve_gui_port,
+    should_open_browser,
+)
 
 
 def _allocate_free_port() -> int:
@@ -47,3 +51,9 @@ def test_should_open_browser_defaults_true_and_respects_opt_out() -> None:
     assert should_open_browser(environ={}) is True
     assert should_open_browser(environ={"LI2P_NO_BROWSER": "0"}) is True
     assert should_open_browser(environ={"LI2P_NO_BROWSER": "1"}) is False
+
+
+def test_can_dev_reload_allows_main_modules_only() -> None:
+    assert _can_dev_reload("__main__") is True
+    assert _can_dev_reload("__mp_main__") is True
+    assert _can_dev_reload("linkedin_idea_to_post.ui.gui.app") is False

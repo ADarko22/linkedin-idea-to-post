@@ -124,6 +124,26 @@ class HashtagPickerState:
         self.loading = False
         self._last_failed = True
 
+    def sync_page_size(self, page_size: int, *, reset: bool = False) -> bool:
+        """Update page size and reset cached pagination when size changes or DB resets."""
+        if page_size <= 0:
+            raise ValueError("page_size must be greater than 0")
+        changed = page_size != self.page_size
+        self.page_size = page_size
+        if not reset and not changed:
+            return False
+        if reset:
+            self.search_text = None
+        # Advance fetch_seq so any in-flight response from the previous query/DB is ignored.
+        self.fetch_seq += 1
+        self._loaded_items = []
+        self.current_page = 1
+        self.has_more = False
+        self.fetched_once = False
+        self.loading = False
+        self._last_failed = False
+        return True
+
     @staticmethod
     def format_trigger_label(selected_count: int) -> str:
         """Format the picker trigger button label with optional selection count."""

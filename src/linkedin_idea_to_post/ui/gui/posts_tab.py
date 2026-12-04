@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable
+from typing import Any
+
 from nicegui import ui
 
 from linkedin_idea_to_post.app_context import AppContext
+from linkedin_idea_to_post.config import AppConfig
 from linkedin_idea_to_post.domain.query import HashtagQuery, MatchMode, PostSortField
 from linkedin_idea_to_post.ui.gui import (
     hashtag_dropdown,
@@ -12,7 +16,7 @@ from linkedin_idea_to_post.ui.gui import (
     post_modals,
     primitives,
 )
-from linkedin_idea_to_post.ui.gui.helpers import run_blocking
+from linkedin_idea_to_post.ui.gui.helpers import TaskTracker, run_blocking
 from linkedin_idea_to_post.ui.gui.posts_state import (
     MAX_PAGE_SIZE,
     MIN_PAGE_SIZE,
@@ -24,14 +28,20 @@ _INITIAL_LOAD_DELAY_SEC = 0.05
 
 def build_posts_tab(ctx: AppContext) -> None:
     state = PostsState(limit=ctx.config.storage.post_get_all_page_size)
+    active_db_path = ctx.config.storage.db_path
+    syncing_controls = False
+    tasks = TaskTracker()
 
     async def load_page() -> None:
         state.set_limit(page_size_input.value)
         state.search_term = search_input.value or ""
 
         posts = await run_blocking(
-            lambda: ctx.post_storage.get_all(state.build_query())
+            lambda: ctx.post_storage.get_all(state.build_query()),
+            ctx=ctx,
         )
+        if list_container.is_deleted:
+            return
         filtered = state.filter_posts(posts)
 
         count_label.set_text(f"{len(filtered)} post(s)")
@@ -66,7 +76,10 @@ def build_posts_tab(ctx: AppContext) -> None:
         await load_page()
 
     async def fetch_hashtags_page(query: HashtagQuery) -> list[str]:
-        return await run_blocking(lambda: ctx.post_storage.get_hashtags(query))
+        return await run_blocking(
+            lambda: ctx.post_storage.get_hashtags(query),
+            ctx=ctx,
+        )
 
     async def handle_toggle_hashtag(tag: str, selected: bool) -> None:
         state.set_hashtag_selected(tag, selected)
@@ -127,6 +140,50 @@ def build_posts_tab(ctx: AppContext) -> None:
                     f"Page {state.page}", on_prev, on_next
                 )
 
-    page_size_input.on_value_change(lambda _: on_filter_or_search())
+    def _sync_page_size_input(value: int) -> None:
+        nonlocal syncing_controls
+        syncing_controls = True
+        try:
+            page_size_input.set_value(value)
+        finally:
+            syncing_controls = False
+
+    def on_page_size_changed(_: Any) -> Awaitable[None] | None:
+        # Check syncing_controls synchronously so programmatic set_value never
+        # schedules a duplicate fetch.
+        if syncing_controls:
+            return None
+        return on_filter_or_search()
+
+    def on_config_changed(new_cfg: AppConfig, changed: frozenset[str]) -> None:
+        nonlocal active_db_path
+        if "storage" not in changed:
+            return
+        if any(w.is_deleted for w in (list_container, page_size_input)):
+            return
+        db_changed = new_cfg.storage.db_path != active_db_path
+        active_db_path = new_cfg.storage.db_path
+        hashtag_menu.sync_config(
+            new_cfg.storage.post_get_all_page_size,
+            reset=db_changed,
+        )
+        if not state.sync_config(new_cfg, db_changed=db_changed):
+            return
+        if db_changed:
+            hashtag_menu.sync_summary(state.hashtags)
+            post_modal.close()
+        if page_size_input.value != state.limit:
+            _sync_page_size_input(state.limit)
+        tasks.schedule(load_page())
+
+    unsubscribe = ctx.subscribe_config_changed(on_config_changed)
+
+    def _cleanup() -> None:
+        unsubscribe()
+        tasks.cancel_all()
+
+    layout.on_client_delete(_cleanup)
+
+    page_size_input.on_value_change(on_page_size_changed)
     search_input.on_value_change(lambda _: on_filter_or_search())
     ui.timer(_INITIAL_LOAD_DELAY_SEC, load_page, once=True)

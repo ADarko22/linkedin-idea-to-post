@@ -453,13 +453,7 @@ def build_config_tab(
             render()
 
     unsubscribe = ctx.subscribe_config_changed(on_config_changed)
-    try:
-        # Use on_delete rather than on_disconnect: brief WebSocket reconnects fire
-        # on_disconnect and would drop the listener for a still-alive browser tab.
-        ui.context.client.on_delete(unsubscribe)
-    except RuntimeError:
-        # Allow direct construction outside an active NiceGUI client context.
-        pass
+    layout.on_client_delete(unsubscribe)
 
     render()
     return open_edit_mode

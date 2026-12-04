@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from linkedin_idea_to_post.domain.insights import ClusterMode
+from linkedin_idea_to_post.config import AppConfig, PersistenceSettings
+from linkedin_idea_to_post.domain.insights import ClusterMode, TopicCluster
 from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.query import MatchMode, SortDirection
 from linkedin_idea_to_post.ui.gui.helpers import PostFilterValues
@@ -90,3 +91,35 @@ def test_build_cluster_posts_query_propagates_filters_and_normalizes_key() -> No
     assert query.created_to == datetime(2026, 2, 10, 23, 59, 59, 999999, tzinfo=UTC)
     assert query.limit == 15
     assert query.page == 2
+
+
+def test_insights_state_sync_config_handles_page_size_and_db_change() -> None:
+    cluster = TopicCluster(key="python", label="#python", count=5)
+    state = InsightsState(
+        cluster_page=3,
+        cluster_posts_limit=10,
+        cluster_posts_page=2,
+        active_cluster=cluster,
+    )
+
+    same_cfg = AppConfig(storage=PersistenceSettings(post_get_all_page_size=10))
+    assert state.sync_config(same_cfg) is False
+    assert state.cluster_page == 3
+    assert state.cluster_posts_limit == 10
+    assert state.cluster_posts_page == 2
+    assert state.active_cluster == cluster
+
+    resized_cfg = AppConfig(storage=PersistenceSettings(post_get_all_page_size=25))
+    assert state.sync_config(resized_cfg) is True
+    assert state.cluster_posts_limit == 25
+    assert state.cluster_posts_page == 1
+    assert state.cluster_page == 3
+    assert state.active_cluster == cluster
+
+    state.next_cluster_posts_page()
+    assert state.cluster_posts_page == 2
+    assert state.sync_config(resized_cfg, db_changed=True) is True
+    assert state.cluster_page == 1
+    assert state.cluster_posts_page == 1
+    assert state.active_cluster is None
+    assert state.cluster_posts_limit == 25

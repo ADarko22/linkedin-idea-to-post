@@ -6,6 +6,7 @@ from typing import Any
 from nicegui import ui
 
 from linkedin_idea_to_post.app_context import AppContext
+from linkedin_idea_to_post.config import AppConfig
 from linkedin_idea_to_post.domain.insights import ClusterMode, TopicCluster
 from linkedin_idea_to_post.domain.query import SortDirection
 from linkedin_idea_to_post.ui.gui import (
@@ -16,7 +17,7 @@ from linkedin_idea_to_post.ui.gui import (
     post_modals,
     primitives,
 )
-from linkedin_idea_to_post.ui.gui.helpers import run_blocking
+from linkedin_idea_to_post.ui.gui.helpers import TaskTracker, run_blocking
 from linkedin_idea_to_post.ui.gui.insights_state import InsightsState
 
 _INITIAL_LOAD_DELAY_SEC = 0.05
@@ -54,8 +55,10 @@ def _render_clusters(
 
 
 def build_insights_tab(ctx: AppContext) -> None:
-    state = InsightsState()
+    state = InsightsState(cluster_posts_limit=ctx.config.storage.post_get_all_page_size)
+    active_db_path = ctx.config.storage.db_path
     syncing_controls = False
+    tasks = TaskTracker()
 
     async def refresh_after_mutation() -> None:
         await load_clusters()
@@ -64,11 +67,15 @@ def build_insights_tab(ctx: AppContext) -> None:
 
     post_modal = post_modals.ManagedPostModal(ctx, on_mutated=refresh_after_mutation)
 
-    def close_cluster_modal() -> None:
+    def clear_active_cluster() -> None:
         state.active_cluster = None
+
+    def close_cluster_modal() -> None:
+        clear_active_cluster()
         cluster_dialog.close()
 
     with layout.modal_dialog(size="lg") as (cluster_dialog, _):
+        cluster_dialog.on("hide", clear_active_cluster)
         cluster_modal_header = layout.modal_header("", on_close=close_cluster_modal)
         with primitives.scroll_box(height="md"):
             cluster_posts_box = primitives.column()
@@ -84,9 +91,10 @@ def build_insights_tab(ctx: AppContext) -> None:
         posts = await run_blocking(
             lambda: ctx.post_storage.get_all(
                 state.build_cluster_posts_query(cluster.key)
-            )
+            ),
+            ctx=ctx,
         )
-        if state.active_cluster != cluster:
+        if cluster_posts_box.is_deleted or state.active_cluster != cluster:
             return
         cluster_modal_header.title_label.set_text(
             f"{cluster.label} · {cluster.count} post(s)"
@@ -120,8 +128,11 @@ def build_insights_tab(ctx: AppContext) -> None:
 
     async def load_clusters() -> None:
         clusters = await run_blocking(
-            lambda: ctx.post_storage.get_clusters(state.build_cluster_query())
+            lambda: ctx.post_storage.get_clusters(state.build_cluster_query()),
+            ctx=ctx,
         )
+        if cluster_container.is_deleted:
+            return
         cluster_count_label.set_text(f"{len(clusters)} cluster(s)")
         cluster_pagination.sync(
             state.cluster_page,
@@ -218,6 +229,31 @@ def build_insights_tab(ctx: AppContext) -> None:
                 on_clusters_prev,
                 on_clusters_next,
             )
+
+    def on_config_changed(new_cfg: AppConfig, changed: frozenset[str]) -> None:
+        nonlocal active_db_path
+        if "storage" not in changed:
+            return
+        if any(w.is_deleted for w in (cluster_container, cluster_dialog)):
+            return
+        db_changed = new_cfg.storage.db_path != active_db_path
+        active_db_path = new_cfg.storage.db_path
+        if not state.sync_config(new_cfg, db_changed=db_changed):
+            return
+        if db_changed:
+            post_modal.close()
+            cluster_dialog.close()
+            tasks.schedule(load_clusters())
+        elif state.active_cluster is not None:
+            tasks.schedule(load_cluster_modal_posts(state.active_cluster))
+
+    unsubscribe = ctx.subscribe_config_changed(on_config_changed)
+
+    def _cleanup() -> None:
+        unsubscribe()
+        tasks.cancel_all()
+
+    layout.on_client_delete(_cleanup)
 
     mode_select.on_value_change(on_mode_change)
     ui.timer(_INITIAL_LOAD_DELAY_SEC, load_clusters, once=True)

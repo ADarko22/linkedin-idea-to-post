@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from linkedin_idea_to_post.config import AppConfig
 from linkedin_idea_to_post.domain.insights import (
     ClusterMode,
     ClusterQuery,
@@ -118,6 +119,19 @@ class InsightsState:
 
     def next_cluster_posts_page(self) -> None:
         self._posts_pagination.next()
+
+    def sync_config(self, cfg: AppConfig, *, db_changed: bool = False) -> bool:
+        """Apply updated storage config; return True when view data needs refreshing."""
+        new_limit = max(1, int(cfg.storage.post_get_all_page_size))
+        limit_changed = new_limit != self.cluster_posts_limit
+        if not limit_changed and not db_changed:
+            return False
+        self.cluster_posts_limit = new_limit
+        self.reset_cluster_posts_page()
+        if db_changed:
+            self.reset_cluster_page()
+            self.active_cluster = None
+        return True
 
     def build_cluster_query(self) -> ClusterQuery:
         created_from, created_to = self.filters.to_date_bounds()

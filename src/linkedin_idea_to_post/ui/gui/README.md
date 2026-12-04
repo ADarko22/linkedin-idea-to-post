@@ -15,7 +15,8 @@ li2p-gui
 uv run li2p-gui
 
 # Development with live reload and an isolated config file
-LI2P_DEV_RELOAD=1 LI2P_CONFIG=/tmp/li2p-dev.toml uv run li2p-gui
+# (use `python -m` because uv's `li2p-gui` wrapper uses an `__main__`-only guard)
+LI2P_DEV_RELOAD=1 LI2P_CONFIG=/tmp/li2p-dev.toml uv run python -m linkedin_idea_to_post.ui.gui.app
 ```
 
 The GUI binds strictly to `127.0.0.1` (localhost only) so the local configuration UI is not exposed on the LAN.
@@ -51,7 +52,7 @@ modules so view and component modules avoid inline styling and stay unit-testabl
   imports.
 * `formatting.py` & `helpers.py` — Pure-Python formatting helpers (status/origin labels, dates, word counts, HTML
   rendering) and UI logic helpers (`PageCursor`, `PostFilterValues`, `apply_unicode_style_to_selection`,
-  `find_textarea_js`, `utf16_offset`, `toggle_post_sort`, `run_blocking`). Zero `nicegui` imports.
+  `find_textarea_js`, `utf16_offset`, `toggle_post_sort`, `run_blocking`, `TaskTracker`). Zero `nicegui` imports.
 * `primitives.py` — Semantic styled NiceGUI widget factories (`row`, `column`, `scroll_box`, `heading`, `text`, `icon`,
   `separator`, `pill`, `formatted_text`, `button`, `icon_button`, `badge`, `text_input`, `date_input`, `textarea`,
   `select_input`, `number_input`, `csv_upload`, `checkbox`, `toggle_group`, `hashtag_scroll_column`, `expansion`,
@@ -60,7 +61,7 @@ modules so view and component modules avoid inline styling and stay unit-testabl
   `TabNavigator`, and light/dark theme toggle, `TabSpec`, `page_container`, `split_workspace`, `panel_card`,
   `titled_card_panel`, `key_value_card`, `modal_dialog`, `modal_header` / `ModalHeader`, `status_banner`,
   `warning_expansion`, `search_results_panel`, `filter_menu`, `pagination_bar` / `PaginationBar`,
-  `run_with_disabled`).
+  `run_with_disabled`, `on_client_delete`).
 * Reusable feature widgets:
     * `post_cards.py` — `post_pill`, `post_summary_card`, `context_post_card`, `expandable_post_card`,
       `search_result_card`, `topic_cluster_card`, and `render_post_list`.
@@ -87,12 +88,14 @@ The header navbar uses icon-only tabs with hover labels in the following order:
 * **Posts**: Reactive search, right-aligned `HashtagDropdownFilter` (debounced prefix DB search, paginated loading,
   `OR`/`AND` match toggle, and in-menu deselect-all icon), column sorting (`Words`, `Created Date`) and filtering
   (`Origin`, `Status`, `Created Date`) via `PostTableHeader`, concise single-line post rows with word count metadata
-  inside a fixed-height scrollable panel, bottom icon pagination, and post inspection/editing/deleting/copying (with
-  clickable links and Unicode Bold/Italic toolbar) via `ManagedPostModal`.
+  inside a fixed-height scrollable panel, bottom icon pagination, post inspection/editing/deleting/copying (with
+  clickable links and Unicode Bold/Italic toolbar) via `ManagedPostModal`, and reactive reload when storage settings
+  (DB path or page size) change.
 * **Insights**: Full-viewport, icon-driven topic cluster space with a cluster mode selector (currently **Hashtags**,
   with **Semantic** planned), popup `PostFilterMenuButton` (`Origin`, `Status`, `Date From/To`) that dynamically updates
   cluster counts and post lists, and sort direction toggle. Displays paginated circular `topic_cluster_card` bubbles;
-  clicking a cluster opens its paginated posts modal where each post opens `ManagedPostModal`.
+  clicking a cluster opens its paginated posts modal where each post opens `ManagedPostModal`. Reactively reloads
+  clusters and open cluster modals when storage settings (DB path or page size) change.
 * **Import**: 2-column workspace for importing historical posts from CSV files into the local archive and viewing import
   summaries/warnings.
 * **Config**: Single-column View ↔ Edit workspace with a `Ready` / `API Key Required` status pill, secret masking

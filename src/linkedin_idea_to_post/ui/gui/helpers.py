@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+import logging
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.post_helpers import (
@@ -14,6 +15,38 @@ from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
 
 if TYPE_CHECKING:
     from linkedin_idea_to_post.app_context import AppContext
+
+logger = logging.getLogger(__name__)
+
+
+class TaskTracker:
+    """Track fire-and-forget asyncio tasks, logging failures and cancelling on cleanup."""
+
+    def __init__(self) -> None:
+        self._tasks: set[asyncio.Task[Any]] = set()
+
+    def schedule(self, coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any] | None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            coro.close()
+            return None
+        task = loop.create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._on_done)
+        return task
+
+    def cancel_all(self) -> None:
+        for task in list(self._tasks):
+            task.cancel()
+
+    def _on_done(self, task: asyncio.Task[Any]) -> None:
+        self._tasks.discard(task)
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            logger.exception("Background UI task failed", exc_info=exc)
 
 
 async def run_blocking[T](fn: Callable[[], T], *, ctx: AppContext | None = None) -> T:

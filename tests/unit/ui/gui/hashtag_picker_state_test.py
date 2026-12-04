@@ -314,3 +314,70 @@ def test_fail_fetch_guards_and_allows_retry() -> None:
 )
 def test_format_trigger_label(selected_count: int, expected: str) -> None:
     assert HashtagPickerState.format_trigger_label(selected_count) == expected
+
+
+def test_sync_page_size_resets_pagination_on_change_and_clears_search_on_db_reset() -> (
+    None
+):
+    state = HashtagPickerState(page_size=2)
+    req1 = state.start_search("ai")
+    assert req1 is not None
+    state.apply_fetch_result(
+        seq=req1.seq, page=1, append=False, batch=["ai", "airflow"]
+    )
+    assert state.loaded_items == ("ai", "airflow")
+    assert state.search_text == "ai"
+    assert state.fetched_once is True
+    assert state.has_more is True
+
+    with pytest.raises(ValueError):
+        state.sync_page_size(0)
+    assert state.page_size == 2
+
+    # Unchanged page size without reset is a no-op
+    seq_before = state.fetch_seq
+    assert state.sync_page_size(2) is False
+    assert state.fetch_seq == seq_before
+    assert state.loaded_items == ("ai", "airflow")
+    assert state.search_text == "ai"
+    assert state.fetched_once is True
+    assert state.has_more is True
+
+    # Page-size change resets cached pagination/in-flight state but keeps search_text
+    req_in_flight = state.start_next_page()
+    assert req_in_flight is not None
+    assert state.loading is True
+    assert state.sync_page_size(15) is True
+    assert state.page_size == 15
+    assert state.search_text == "ai"
+    assert state.loaded_items == ()
+    assert state.current_page == 1
+    assert state.has_more is False
+    assert state.fetched_once is False
+    assert state.loading is False
+    assert state.apply_fetch_result(
+        seq=req_in_flight.seq, page=2, append=True, batch=["stale"]
+    ) == FetchApplyResult(applied=False, added_items=())
+
+    reloaded = state.start_initial_fetch()
+    assert reloaded is not None
+    assert reloaded.page == 1
+    assert reloaded.append is False
+    assert reloaded.query == HashtagQuery(hashtag_text="ai", limit=15, page=1)
+
+    # DB reset clears search_text as well as pagination and in-flight state
+    assert state.sync_page_size(15, reset=True) is True
+    assert state.page_size == 15
+    assert state.search_text is None
+    assert state.loaded_items == ()
+    assert state.current_page == 1
+    assert state.has_more is False
+    assert state.fetched_once is False
+    assert state.loading is False
+    assert state.apply_fetch_result(
+        seq=reloaded.seq, page=1, append=False, batch=["stale"]
+    ) == FetchApplyResult(applied=False, added_items=())
+
+    fresh = state.start_initial_fetch()
+    assert fresh is not None
+    assert fresh.query == HashtagQuery(hashtag_text=None, limit=15, page=1)

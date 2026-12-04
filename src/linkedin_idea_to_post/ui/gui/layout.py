@@ -316,3 +316,14 @@ def filter_menu(
     menu = ui.menu().props(" ".join(props))
     with menu, ui.column().classes(_FILTER_MENU_SIZE_MAP[size]):
         yield menu
+
+
+def on_client_delete(callback: Callable[[], None]) -> None:
+    """Register a cleanup callback for when the current NiceGUI client is deleted."""
+    try:
+        # Use on_delete rather than on_disconnect: brief WebSocket reconnects fire
+        # on_disconnect and would drop the listener for a still-alive browser tab.
+        ui.context.client.on_delete(callback)
+    except RuntimeError:
+        # Allow direct construction outside an active NiceGUI client context.
+        pass

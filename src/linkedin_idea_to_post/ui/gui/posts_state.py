@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from linkedin_idea_to_post.config import AppConfig
 from linkedin_idea_to_post.domain.post import Post
 from linkedin_idea_to_post.domain.query import (
     MatchMode,
@@ -59,6 +60,18 @@ class PostsState:
     def set_limit(self, raw_limit: int | float | None) -> int:
         self._pagination.limit = max(MIN_PAGE_SIZE, int(raw_limit or DEFAULT_PAGE_SIZE))
         return self._pagination.limit
+
+    def sync_config(self, cfg: AppConfig, *, db_changed: bool = False) -> bool:
+        """Apply updated storage config; return True when posts should be reloaded."""
+        new_limit = max(MIN_PAGE_SIZE, int(cfg.storage.post_get_all_page_size))
+        limit_changed = new_limit != self.limit
+        if not limit_changed and not db_changed:
+            return False
+        self.limit = new_limit
+        if db_changed:
+            self.clear_hashtags()
+        self.reset_page()
+        return True
 
     def reset_page(self) -> None:
         self._pagination.reset()

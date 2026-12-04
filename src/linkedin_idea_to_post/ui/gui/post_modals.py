@@ -144,6 +144,7 @@ class PostReaderModal:
         self.dialog.open()
 
     def close(self) -> None:
+        self._current_post = None
         self.dialog.close()
 
 
@@ -170,10 +171,14 @@ class ManagedPostModal:
                 return
             try:
                 await run_blocking(
-                    lambda: self._ctx.post_store_manager.save_post(updated)
+                    lambda: self._ctx.post_store_manager.save_post(updated),
+                    ctx=self._ctx,
                 )
             except Exception as exc:
-                ui.notify(f"Failed to update post: {exc}", type="negative")
+                if not self.modal.dialog.is_deleted:
+                    ui.notify(f"Failed to update post: {exc}", type="negative")
+                return
+            if self.modal.dialog.is_deleted:
                 return
             self._active_post = updated
             self.modal.close()
@@ -206,10 +211,14 @@ class ManagedPostModal:
                 return
             try:
                 await run_blocking(
-                    lambda: self._ctx.post_store_manager.delete_post(post.id)
+                    lambda: self._ctx.post_store_manager.delete_post(post.id),
+                    ctx=self._ctx,
                 )
             except Exception as exc:
-                ui.notify(f"Failed to delete post: {exc}", type="negative")
+                if not self.modal.dialog.is_deleted:
+                    ui.notify(f"Failed to delete post: {exc}", type="negative")
+                return
+            if self.modal.dialog.is_deleted:
                 return
             self._active_post = None
             confirm_dialog.close()
@@ -245,3 +254,8 @@ class ManagedPostModal:
             primitives.button("Close", variant="flat", on_click=self.modal.close)
 
         self.modal.open(post, render_footer=_render_footer)
+
+    def close(self) -> None:
+        self._active_post = None
+        self._confirm_dialog.close()
+        self.modal.close()
