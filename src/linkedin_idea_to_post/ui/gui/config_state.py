@@ -232,9 +232,10 @@ class ConfigState:
         if self.embedding_model_changed(active_config) and not self.is_env_locked(
             _EMBEDDING_LOCAL_PATH_FIELD
         ):
-            # Drop the stale cache path so EmbeddingSettings derives the folder for the new model,
-            # while leaving custom paths untouched when model_name is unchanged or env-locked.
-            payload["embedding"].pop("local_model_path", None)
+            # Pass "" instead of popping: AppConfig (BaseSettings) deep-merges omitted keys
+            # from config.toml on disk, whereas "" wins in init_settings and triggers
+            # EmbeddingSettings._derive_local_model_path for the newly selected model.
+            payload["embedding"]["local_model_path"] = ""
 
         action, new_key = self.resolve_api_key_action()
         if action == "set" and new_key is not None:
@@ -243,8 +244,6 @@ class ConfigState:
             payload["writer_llm"]["api_key"] = SecretStr("")
 
         try:
-            # Use model_validate instead of AppConfig() to validate the merged in-memory
-            # payload directly without triggering pydantic-settings disk/env source reads.
             built = AppConfig.model_validate(payload)
         except ValidationError as exc:
             errors = _map_validation_errors(exc)

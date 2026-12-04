@@ -38,6 +38,21 @@ class TabSpec:
 
 
 @dataclass(frozen=True)
+class TabNavigator:
+    """Handle for programmatically switching the active tab in an app_shell."""
+
+    tab_panels: ui.tab_panels
+    tab_labels: frozenset[str]
+
+    def select_tab(self, label: str) -> None:
+        if self.tab_panels.is_deleted:
+            return
+        if label not in self.tab_labels:
+            raise KeyError(f"Unknown tab: {label!r}")
+        self.tab_panels.set_value(label)
+
+
+@dataclass(frozen=True)
 class ModalHeader:
     """Handles for updating a modal header's title, metadata, badge, or right actions."""
 
@@ -62,7 +77,7 @@ class PaginationBar:
         self.next_btn.set_enabled(can_next)
 
 
-def app_shell(title: str, icon: str, tabs: Sequence[TabSpec]) -> None:
+def app_shell(title: str, icon: str, tabs: Sequence[TabSpec]) -> TabNavigator:
     ui.add_css(styles.GLOBAL_CSS)
     ui.colors(
         primary=styles.COLOR_PRIMARY,
@@ -107,10 +122,15 @@ def app_shell(title: str, icon: str, tabs: Sequence[TabSpec]) -> None:
 
         with ui.tab_panels(tab_bar, value=tab_widgets[0]).classes(
             LayoutClass.APP_TAB_PANELS
-        ):
+        ) as tab_panels:
             for tab_widget, spec in zip(tab_widgets, tabs, strict=True):
                 with ui.tab_panel(tab_widget).classes(LayoutClass.PANEL_FIXED):
                     spec.build()
+
+    return TabNavigator(
+        tab_panels=tab_panels,
+        tab_labels=frozenset(spec.label for spec in tabs),
+    )
 
 
 def page_container() -> ui.column:

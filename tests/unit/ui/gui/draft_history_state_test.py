@@ -5,6 +5,7 @@ from uuid import UUID
 
 import pytest
 
+from linkedin_idea_to_post.config import AppConfig, DraftingSettings
 from linkedin_idea_to_post.domain.drafting import (
     Draft,
     DraftContext,
@@ -103,3 +104,32 @@ def test_draft_history_state_custom_limit() -> None:
         "Draft 2",
         "Draft 3",
     ]
+
+
+def test_draft_history_state_sync_config_updates_cap_without_dropping_existing() -> (
+    None
+):
+    state = DraftHistoryState(max_history=5)
+    for i in range(4):
+        state.record_draft(
+            _make_draft(f"Draft {i}"), DraftContext(target_word_count=200)
+        )
+    state.select_history(1, "Draft 3")
+    state.sync_active_text("Edited Draft 1")
+
+    cfg = AppConfig(drafting=DraftingSettings(draft_history_limit=2))
+    state.sync_config(cfg)
+
+    # Lowering cap does not discard active draft or existing entries mid-edit
+    assert state.max_history == 2
+    assert len(state.history) == 4
+    assert state.active == 1
+    assert state.history[state.active].text == "Edited Draft 1"
+
+    # Recording a new draft afterwards enforces the updated cap
+    state.record_draft(_make_draft("Draft 4"), DraftContext(target_word_count=200))
+    assert [e.draft.generated_content for e in state.history] == [
+        "Draft 3",
+        "Draft 4",
+    ]
+    assert state.active == 1

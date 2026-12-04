@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import socket
+from collections.abc import Callable, Mapping
 
 from nicegui import app, ui
 
@@ -9,24 +11,83 @@ from linkedin_idea_to_post.ui.gui.config_tab import build_config_tab
 from linkedin_idea_to_post.ui.gui.draft_tab import build_draft_tab
 from linkedin_idea_to_post.ui.gui.import_tab import build_import_tab
 from linkedin_idea_to_post.ui.gui.insights_tab import build_insights_tab
-from linkedin_idea_to_post.ui.gui.layout import TabSpec, app_shell
+from linkedin_idea_to_post.ui.gui.layout import TabNavigator, TabSpec, app_shell
 from linkedin_idea_to_post.ui.gui.posts_tab import build_posts_tab
 
 APP_TITLE = "LinkedIn Idea to Post"
 APP_ICON = "edit_square"
 DEFAULT_PORT = 8080
+CONFIG_TAB_LABEL = "Config"
+_LOCALHOST = "127.0.0.1"
+_MIN_PORT = 1
+_MAX_PORT = 65535
+
+
+def _parse_port_override(raw: str | None) -> int | None:
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    try:
+        port = int(cleaned)
+    except ValueError:
+        return None
+    return port if _MIN_PORT <= port <= _MAX_PORT else None
+
+
+def resolve_gui_port(
+    preferred_port: int = DEFAULT_PORT,
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> int:
+    """Resolve the localhost port for NiceGUI, honoring LI2P_PORT with busy fallback."""
+    env = os.environ if environ is None else environ
+    candidate = _parse_port_override(env.get("LI2P_PORT")) or preferred_port
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        try:
+            sock.bind((_LOCALHOST, candidate))
+            return candidate
+        except OSError:
+            pass
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as fallback:
+        fallback.bind((_LOCALHOST, 0))
+        return int(fallback.getsockname()[1])
+
+
+def should_open_browser(environ: Mapping[str, str] | None = None) -> bool:
+    """Return whether NiceGUI should auto-open a browser window on launch."""
+    env = os.environ if environ is None else environ
+    return (env.get("LI2P_NO_BROWSER") or "").strip() != "1"
 
 
 def _build_ui(ctx: AppContext) -> None:
-    app_shell(
+    navigator: TabNavigator | None = None
+    open_config_edit: Callable[[], None] | None = None
+
+    def open_settings() -> None:
+        if navigator is not None:
+            navigator.select_tab(CONFIG_TAB_LABEL)
+        if open_config_edit is not None:
+            open_config_edit()
+
+    def _build_config() -> None:
+        nonlocal open_config_edit
+        open_config_edit = build_config_tab(ctx)
+
+    navigator = app_shell(
         APP_TITLE,
         APP_ICON,
         tabs=(
-            TabSpec("Draft", "auto_awesome", lambda: build_draft_tab(ctx)),
+            TabSpec(
+                "Draft",
+                "auto_awesome",
+                lambda: build_draft_tab(ctx, on_open_settings=open_settings),
+            ),
             TabSpec("Posts", "article", lambda: build_posts_tab(ctx)),
             TabSpec("Insights", "insights", lambda: build_insights_tab(ctx)),
             TabSpec("Import", "upload_file", lambda: build_import_tab(ctx)),
-            TabSpec("Config", "settings", lambda: build_config_tab(ctx)),
+            TabSpec(CONFIG_TAB_LABEL, "settings", _build_config),
         ),
     )
 
@@ -40,12 +101,14 @@ def main() -> None:
 
     app.on_shutdown(ctx.close)
     reload = os.getenv("LI2P_DEV_RELOAD", "0") == "1"
+    # Bind strictly to localhost so the unauthenticated config UI stays off the LAN.
     ui.run(
+        host=_LOCALHOST,
         title=APP_TITLE,
-        port=DEFAULT_PORT,
+        port=resolve_gui_port(),
         reload=reload,
         uvicorn_reload_dirs="src",
-        show=False,
+        show=should_open_browser(),
     )
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from linkedin_idea_to_post.config import AppConfig
 from linkedin_idea_to_post.domain.drafting import Draft, DraftContext
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
 from linkedin_idea_to_post.domain.post_helpers import post_from_draft
@@ -83,3 +84,7 @@ class DraftHistoryState:
     def mark_active_saved(self, saved_label: str) -> None:
         if 0 <= self.active < len(self.history):
             self.history[self.active].saved = saved_label
+
+    def sync_config(self, cfg: AppConfig) -> None:
+        # Defer trimming until the next record_draft so active edits stay intact.
+        self.max_history = max(1, int(cfg.drafting.draft_history_limit))

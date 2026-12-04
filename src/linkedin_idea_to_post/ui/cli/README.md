@@ -17,13 +17,19 @@ uv run li2p --help
 
 ## Commands
 
-| Command       | Description                                                                                      |
-|---------------|--------------------------------------------------------------------------------------------------|
-| `show-config` | Show the resolved config path and active application settings.                                   |
+| Command       | Description                                                                                               |
+|---------------|-----------------------------------------------------------------------------------------------------------|
+| `show-config` | Show the resolved config path and active application settings (API keys are always masked in CLI output). |
 | `draft`       | Generate a LinkedIn draft from an input idea using retrieved voice/knowledge context and CrewAI. |
 | `csv-import`  | Import historical posts from a LinkedIn export CSV (such as `Shares.csv`).                       |
 | `list-posts`  | List posts stored in the local SQLite database (supports `--hashtag`, `--sort`, `--limit`).      |
 | `insights`    | Show post counts grouped by hashtag (supports `--hashtag`, `--sort`, `--limit`, `--page`).       |
+
+## Configuration
+
+The CLI shares the same configuration resolution (`LI2P_CONFIG` → `./config.toml` → `APP_DIR / "config.toml"`),
+`APP_DIR / "secrets.toml"` secret storage, and 12-factor `SECTION__FIELD` environment-variable precedence as the GUI.
+See the root [README](../../../../README.md#configuration) for details.
 
 ## Examples
 

@@ -37,7 +37,7 @@ Install as a tool from GitHub:
    source .venv/bin/activate
    pip install git+https://github.com/ADarko22/linkedin-idea-to-post.git
    ```
-  
+
 - Or run locally from a clone:
     ```bash
    uv sync
@@ -45,15 +45,60 @@ Install as a tool from GitHub:
 
 ### Configuration
 
-Configuration is loaded via
-`AppConfig` ([config.py](https://www.google.com/search?q=src/linkedin_idea_to_post/config.py)) from:
+Configuration is loaded by `AppConfig` ([config.py](src/linkedin_idea_to_post/config.py)) and persisted atomically by
+[config_store.py](src/linkedin_idea_to_post/config_store.py).
 
-* `LI2P_CONFIG` environment variable (if set)
-* `./config.toml` (when present in the current directory)
-* User app directory (`platformdirs.user_data_path("linkedin-idea-to-post", appauthor=False) / "config.toml"`)
+#### 1. Config & Secrets File Resolution
 
-Environment variables also override settings using nested delimiters (for example, `WRITER_LLM__API_KEY="..."`). By
-default, SQLite storage and embedding models live under the user data directory (`APP_DIR`).
+The active `config.toml` path is resolved in order (first match wins):
+
+1. **`LI2P_CONFIG` environment variable** (when set and non-blank).
+2. **`./config.toml`** in the current working directory (if the file exists).
+3. **OS user app directory (`APP_DIR / "config.toml"`)**, resolved via
+   `platformdirs.user_data_path("linkedin-idea-to-post", appauthor=False)`:
+    - macOS: `~/Library/Application Support/linkedin-idea-to-post/config.toml`
+    - Linux: `~/.local/share/linkedin-idea-to-post/config.toml`
+    - Windows: `%LOCALAPPDATA%\linkedin-idea-to-post\config.toml`
+
+API keys are **never** written into `config.toml`. Secrets saved from the GUI are stored separately in
+`APP_DIR / "secrets.toml"` with `0o600` permissions so credentials are never accidentally committed to a repository.
+
+#### 2. Local Project (Development) vs. Installed App (End-User)
+
+- **Installed / Non-Development Mode** (e.g. `uv tool install` run from outside the repo):
+    - No `./config.toml` is present, so all files live cleanly under `APP_DIR` (`config.toml`, `secrets.toml`,
+      `archive.db`, and `models/<model-slug>/`).
+    - On first launch without an API key, the GUI shows a banner in the **Draft** tab that opens **Config** directly in
+      Edit mode.
+- **Local Development Mode** (e.g. `uv run li2p-gui` from the repo root):
+    - `./config.toml` in the repository root is auto-discovered.
+    - Saving in the GUI writes non-secret settings to `./config.toml` (while secrets still go to
+      `APP_DIR / "secrets.toml"`).
+    - To avoid modifying the git-tracked `./config.toml` while developing, point `LI2P_CONFIG` to a separate file (e.g.
+      `LI2P_CONFIG=/tmp/li2p-dev.toml uv run li2p-gui`).
+
+#### 3. Precedence & Environment Variables
+
+Settings follow 12-factor precedence (highest to lowest):
+
+1. **Process environment variables** (`SECTION__FIELD`, case-insensitive; blank/whitespace values are ignored).
+2. **`APP_DIR / "secrets.toml"`** (secret values such as `[writer_llm].api_key`).
+3. **Resolved `config.toml`** (non-secret settings).
+4. **Built-in defaults** in `config.py` (including `embedding.device = "auto"` and model-derived cache paths).
+
+Any setting overridden by an environment variable is locked in the GUI **Config** tab with a `Set via <ENV_VAR>` badge.
+
+| Environment Variable      | Scope     | Default      | Description                                                                                        |
+|---------------------------|-----------|--------------|----------------------------------------------------------------------------------------------------|
+| `LI2P_CONFIG`             | CLI & GUI | *(auto)*     | Explicit path to `config.toml`, bypassing `./config.toml` and `APP_DIR / "config.toml"`.           |
+| `LI2P_PORT`               | GUI       | `8080`       | Preferred `127.0.0.1` port (`1–65535`). Falls back automatically to a free localhost port if busy. |
+| `LI2P_NO_BROWSER`         | GUI       | `0`          | Set to `1` to disable automatically opening the browser on `li2p-gui` startup.                     |
+| `LI2P_DEV_RELOAD`         | GUI (dev) | `0`          | Set to `1` to enable NiceGUI/Uvicorn live reload watching `src/` during development.               |
+| `WRITER_LLM__API_KEY`     | CLI & GUI | *(unset)*    | LLM provider API key (overrides `secrets.toml`).                                                   |
+| `WRITER_LLM__<FIELD>`       | CLI & GUI | *(see file)* | Override `API_KEY`, `MODEL`, `TEMPERATURE`, or `MAX_TOKENS`.                                    |
+| `DRAFTING__<FIELD>`       | CLI & GUI | *(see file)* | Override `VOICE_EXAMPLES_COUNT`, `KNOWLEDGE_EXAMPLES_COUNT`, or `DRAFT_HISTORY_LIMIT`.             |
+| `EMBEDDING__<FIELD>`      | CLI & GUI | *(see file)* | Override `MODEL_NAME`, `LOCAL_MODEL_PATH`, or `DEVICE` (`auto`, `cpu`, `cuda`, `mps`).             |
+| `STORAGE__<FIELD>`        | CLI & GUI | *(see file)* | Override `DB_PATH` or `POST_GET_ALL_PAGE_SIZE`.                                                    |
 
 ## Development Commands
 
@@ -81,4 +126,5 @@ uv run pre-commit install
 | [NumPy](https://numpy.org/)                                                                                                          | Vector math and embedding serialization          | `adapters/embedding/`   |
 | [Sentence-Transformers](https://www.sbert.net/) & [PyTorch](https://pytorch.org/)                                                    | Dense semantic embeddings (`cpu`, `cuda`, `mps`) | `adapters/embedding/`   |
 | [Pydantic](https://github.com/pydantic/pydantic) & [Pydantic Settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/) | Domain models, validation, and TOML/env settings | `domain/`, `config.py`  |
-| [platformdirs](https://www.google.com/search?q=https://github.com/platformdirs/platformdirs)                                         | OS-standard user config and data directories     | `config.py`             |
+| [tomli-w](https://github.com/hukkin/tomli-w)                                                                                         | Atomic TOML writing for config and secrets       | `config_store.py`       |
+| [platformdirs](https://github.com/platformdirs/platformdirs)                                                                         | OS-standard user config and data directories     | `config.py`             |

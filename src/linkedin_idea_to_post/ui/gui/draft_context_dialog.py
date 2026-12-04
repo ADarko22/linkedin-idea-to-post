@@ -84,6 +84,12 @@ class DraftContextDialog:
     def open(self) -> None:
         self._dialog.open()
 
+    def clear_search(self) -> None:
+        self._search_input.set_value("")
+        self._search_box.clear()
+        self._search_info.set_text("")
+        self._search_panel.set_visibility(False)
+
     def refresh(self) -> None:
         self._render_role("voice")
         self._render_role("knowledge")
@@ -240,7 +246,8 @@ class DraftContextDialog:
                 PostGetQuery(
                     limit=self._ctx.config.storage.post_get_all_page_size, page=1
                 )
-            )
+            ),
+            ctx=self._ctx,
         )
         matches = filter_search_matches(posts, query)
 

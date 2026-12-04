@@ -8,12 +8,38 @@ importing CSV archives, and editing application configuration.
 Requires Python `>=3.12,<3.14` and `uv` (or an installed `li2p-gui` entry point).
 
 ```bash
-# Installed via uv tool / pipx
+# Installed via uv tool / pipx (uses OS user app directory for config, secrets, DB, models)
 li2p-gui
 
-# Or from a local repo checkout
+# Or from a local repo checkout (auto-discovers ./config.toml)
 uv run li2p-gui
+
+# Development with live reload and an isolated config file
+LI2P_DEV_RELOAD=1 LI2P_CONFIG=/tmp/li2p-dev.toml uv run li2p-gui
 ```
+
+The GUI binds strictly to `127.0.0.1` (localhost only) so the local configuration UI is not exposed on the LAN.
+
+### Launch & Runtime Environment Variables
+
+| Variable          | Default  | Description                                                                                    |
+|-------------------|----------|------------------------------------------------------------------------------------------------|
+| `LI2P_PORT`       | `8080`   | Preferred localhost port (`1–65535`). Automatically falls back to an available port if busy.   |
+| `LI2P_NO_BROWSER` | `0`      | Set to `1` to prevent auto-opening the browser window on startup.                              |
+| `LI2P_DEV_RELOAD` | `0`      | Set to `1` to enable NiceGUI/Uvicorn auto-reload watching `src/` during local development.     |
+| `LI2P_CONFIG`     | *(auto)* | Explicit path to `config.toml` (overrides both `./config.toml` and `APP_DIR / "config.toml"`). |
+
+### Configuration Resolution (Development vs. Installed)
+
+* **Installed / Non-Development**: When no `./config.toml` exists in the current working directory (and `LI2P_CONFIG` is
+  unset), `li2p-gui` reads and writes `config.toml` under the OS user app directory
+  (`platformdirs.user_data_path("linkedin-idea-to-post", appauthor=False)`), alongside `archive.db` and `models/`.
+* **Local Development**: Running from the repository root discovers `./config.toml`. Set `LI2P_CONFIG` if you want to
+  test settings without modifying the git-tracked `./config.toml`.
+* **Secrets Isolation**: API keys saved in the GUI are always stored in `APP_DIR / "secrets.toml"` (`0o600`).
+* **12-Factor Env Overrides**: Any `SECTION__FIELD` environment variable (such as `WRITER_LLM__API_KEY`) takes
+  precedence over files and is shown in the **Config** tab with a locked `Set via <ENV_VAR>` badge. See the root
+  [README](../../../../README.md#configuration) for the full configuration reference.
 
 ## Architecture
 
@@ -30,10 +56,11 @@ modules so view and component modules avoid inline styling and stay unit-testabl
   `separator`, `pill`, `formatted_text`, `button`, `icon_button`, `badge`, `text_input`, `date_input`, `textarea`,
   `select_input`, `number_input`, `csv_upload`, `checkbox`, `toggle_group`, `hashtag_scroll_column`, `expansion`,
   `cluster_grid`, `cluster_card`).
-* `layout.py` — Structural containers, shells, and reusable chrome (`app_shell` with fixed `100vh` viewport and
-  light/dark theme toggle, `TabSpec`, `page_container`, `split_workspace`, `panel_card`, `titled_card_panel`,
-  `key_value_card`, `modal_dialog`, `modal_header` / `ModalHeader`, `status_banner`, `warning_expansion`,
-  `search_results_panel`, `filter_menu`, `pagination_bar` / `PaginationBar`, `run_with_disabled`).
+* `layout.py` — Structural containers, shells, and reusable chrome (`app_shell` with fixed `100vh` viewport,
+  `TabNavigator`, and light/dark theme toggle, `TabSpec`, `page_container`, `split_workspace`, `panel_card`,
+  `titled_card_panel`, `key_value_card`, `modal_dialog`, `modal_header` / `ModalHeader`, `status_banner`,
+  `warning_expansion`, `search_results_panel`, `filter_menu`, `pagination_bar` / `PaginationBar`,
+  `run_with_disabled`).
 * Reusable feature widgets:
     * `post_cards.py` — `post_pill`, `post_summary_card`, `context_post_card`, `expandable_post_card`,
       `search_result_card`, `topic_cluster_card`, and `render_post_list`.
@@ -50,11 +77,13 @@ modules so view and component modules avoid inline styling and stay unit-testabl
 
 The header navbar uses icon-only tabs with hover labels in the following order:
 
-* **Draft**: Fixed-height 2-column workspace (`Idea` and `Draft`). Enter an idea, search/inspect matching posts (with
-  word count metadata) and curate **Voice** (style/length tuned) and **Knowledge** (stance-annotated) context items via
-  `DraftContextDialog`, generate a draft, apply LinkedIn-native Unicode Bold/Italic formatting to selected text or copy
-  to clipboard via the draft toolbar, and navigate the last `N` drafts (with their saved context restored on selection;
-  configured via `[drafting].draft_history_limit`, default `10`).
+* **Draft**: Fixed-height 2-column workspace (`Idea` and `Draft`). Shows a setup banner jumping straight to **Config**
+  Edit mode when no API key is configured. Enter an idea, search/inspect matching posts (with word count metadata) and
+  curate **Voice** (style/length tuned) and **Knowledge** (stance-annotated) context items via `DraftContextDialog`,
+  generate a draft, apply LinkedIn-native Unicode Bold/Italic formatting to selected text or copy to clipboard via the
+  draft toolbar, and navigate the last `N` drafts (with their saved context restored on selection; configured via
+  `[drafting].draft_history_limit`, default `5`). Drafting limits and API key status reactively update when settings are
+  saved without clearing unsaved drafts.
 * **Posts**: Reactive search, right-aligned `HashtagDropdownFilter` (debounced prefix DB search, paginated loading,
   `OR`/`AND` match toggle, and in-menu deselect-all icon), column sorting (`Words`, `Created Date`) and filtering
   (`Origin`, `Status`, `Created Date`) via `PostTableHeader`, concise single-line post rows with word count metadata
@@ -66,6 +95,9 @@ The header navbar uses icon-only tabs with hover labels in the following order:
   clicking a cluster opens its paginated posts modal where each post opens `ManagedPostModal`.
 * **Import**: 2-column workspace for importing historical posts from CSV files into the local archive and viewing import
   summaries/warnings.
-* **Config**: 2-column workspace for viewing active settings (with secret masking toggle), validating and editing TOML,
-  and **Save** changes to reload `AppContext` live.
+* **Config**: Single-column View ↔ Edit workspace with a `Ready` / `API Key Required` status pill, secret masking
+  toggle,
+  collapsible **Advanced Settings** (*Embedding*, *Storage*), curated embedding presets with dimension-change warning,
+  locked `Set via <ENV_VAR>` badges for environment overrides, atomic persistence (`config.toml` + `0o600`
+  `secrets.toml`), busy-task guard preventing reloads mid-job, and selective live `AppContext` reload.
 * **Light / Dark Theme**: Toggle between low-contrast pastel light and dark palettes from the header theme button.

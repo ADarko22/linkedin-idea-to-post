@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 from uuid import UUID
 
+from linkedin_idea_to_post.config import AppConfig
 from linkedin_idea_to_post.domain.drafting import (
     DraftContext,
     KnowledgeSelection,
@@ -163,6 +164,27 @@ class DraftContextState:
             for sel in self.context.knowledge_selections
             if sel.post_id in self.context.relevant_posts
         ]
+        _trim_selected(self.voice, self.voice_limit)
+        _trim_selected(self.knowledge, self.knowledge_limit)
+
+    def sync_config(self, cfg: AppConfig) -> None:
+        self.voice_limit = max(0, int(cfg.drafting.voice_examples_count))
+        self.knowledge_limit = max(0, int(cfg.drafting.knowledge_examples_count))
+        _trim_selected(self.voice, self.voice_limit)
+        _trim_selected(self.knowledge, self.knowledge_limit)
+
+
+def _trim_selected(items: list[ContextItem], limit: int) -> None:
+    """Uncheck excess selected items from the tail without removing any entries."""
+    excess = sum(1 for item in items if item.selected) - max(0, limit)
+    if excess <= 0:
+        return
+    for item in reversed(items):
+        if item.selected:
+            item.selected = False
+            excess -= 1
+            if excess == 0:
+                break
 
 
 def filter_search_matches(posts: list[Post], query: str) -> list[Post]:

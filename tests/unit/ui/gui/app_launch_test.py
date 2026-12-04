@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+import socket
+
+from linkedin_idea_to_post.ui.gui.app import resolve_gui_port, should_open_browser
+
+
+def _allocate_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def test_resolve_gui_port_env_override_validation_and_busy_fallback() -> None:
+    free_port = _allocate_free_port()
+
+    # Preferred port is returned when available
+    assert resolve_gui_port(free_port, environ={}) == free_port
+
+    # Valid LI2P_PORT overrides preferred_port
+    assert (
+        resolve_gui_port(preferred_port=9999, environ={"LI2P_PORT": str(free_port)})
+        == free_port
+    )
+
+    # Blank or invalid LI2P_PORT falls back cleanly to preferred_port
+    for raw in ("", "   ", "not-a-port", "0", "70000"):
+        assert (
+            resolve_gui_port(preferred_port=free_port, environ={"LI2P_PORT": raw})
+            == free_port
+        )
+
+    # Occupied port falls back to a different available localhost port
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as occupied:
+        occupied.bind(("127.0.0.1", 0))
+        occupied.listen(1)
+        busy_port = int(occupied.getsockname()[1])
+
+        resolved = resolve_gui_port(preferred_port=busy_port, environ={})
+        assert resolved != busy_port
+        assert 1 <= resolved <= 65535
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind(("127.0.0.1", resolved))
+
+
+def test_should_open_browser_defaults_true_and_respects_opt_out() -> None:
+    assert should_open_browser(environ={}) is True
+    assert should_open_browser(environ={"LI2P_NO_BROWSER": "0"}) is True
+    assert should_open_browser(environ={"LI2P_NO_BROWSER": "1"}) is False

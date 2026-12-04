@@ -441,8 +441,10 @@ def build_config_tab(
 
     def on_save() -> None:
         result = apply_config_save(ctx, state)
-        render()
+        # Notify before render(): header_card.clear() deletes the Save button's
+        # parent row, which invalidates ui.context.slot for subsequent ui.notify().
         ui.notify(result.message, type=result.tone)
+        render()
 
     def on_config_changed(_cfg: AppConfig, _changed: frozenset[str]) -> None:
         state.sync_env_overrides(detect_env_overrides())

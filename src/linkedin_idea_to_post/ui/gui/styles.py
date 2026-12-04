@@ -83,7 +83,7 @@ class LayoutClass:
         "li2p-banner-success w-full items-center justify-between px-3 py-1.5"
     )
     BANNER_WARNING = (
-        "li2p-banner-warning w-full shrink-0 items-start no-wrap gap-2 px-3 py-2"
+        "li2p-banner-warning w-full shrink-0 items-center no-wrap gap-2 px-3 py-2"
     )
     BANNER_TEXT = "text-[12px] flex-1"
     PILL_READY = "li2p-pill li2p-pill-ready"

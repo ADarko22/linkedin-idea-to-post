@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
+from linkedin_idea_to_post.config import AppConfig, DraftingSettings
 from linkedin_idea_to_post.domain.drafting import (
     DraftContext,
     KnowledgeSelection,
@@ -106,8 +107,74 @@ def test_draft_context_state_restore_context() -> None:
     assert state.knowledge[0].stance == KnowledgeStance.CONTRARY
 
 
+def test_draft_context_state_restore_context_respects_lowered_limits() -> None:
+    p1, p2, p3, p4 = _make_post(1), _make_post(2), _make_post(3), _make_post(4)
+    older_ctx = DraftContext(
+        relevant_posts={p1.id: p1, p2.id: p2, p3.id: p3, p4.id: p4},
+        voice_selections=[
+            VoiceSelection(post_id=p1.id, tuning=VoiceTuning.MATCH_STYLE),
+            VoiceSelection(post_id=p2.id, tuning=VoiceTuning.MORE_CONCISE),
+        ],
+        knowledge_selections=[
+            KnowledgeSelection(post_id=p3.id, stance=KnowledgeStance.SUPPORTIVE),
+            KnowledgeSelection(post_id=p4.id, stance=KnowledgeStance.CONTRARY),
+        ],
+    )
+    state = DraftContextState(voice_limit=1, knowledge_limit=0)
+
+    state.restore_context(older_ctx)
+
+    assert [x.selected for x in state.voice] == [True, False]
+    assert [x.selected for x in state.knowledge] == [False, False]
+
+
 def test_filter_search_matches() -> None:
     p1 = _make_post(1, body="Testing nicegui", hashtags={"ui"})
     p2 = _make_post(2, body="Other", hashtags={"python"})
     assert filter_search_matches([p1, p2], "python") == [p2]
     assert filter_search_matches([p1, p2], "") == []
+
+
+def test_draft_context_state_sync_config_raises_limits_preserving_items() -> None:
+    state = DraftContextState(voice_limit=1, knowledge_limit=1)
+    p1, p2, p3 = _make_post(1), _make_post(2), _make_post(3)
+    assert state.add_manual(p1, "voice") is True
+    assert state.add_manual(p2, "voice") is False
+    assert state.add_manual(p3, "knowledge") is True
+
+    cfg = AppConfig(
+        drafting=DraftingSettings(voice_examples_count=3, knowledge_examples_count=2)
+    )
+    state.sync_config(cfg)
+
+    assert state.voice_limit == 3
+    assert state.knowledge_limit == 2
+    assert [x.post.id for x in state.voice] == [p1.id, p2.id]
+    assert [x.selected for x in state.voice] == [True, False]
+    assert [x.post.id for x in state.knowledge] == [p3.id]
+    assert [x.selected for x in state.knowledge] == [True]
+    # Raised limit now allows selecting the previously unselected item
+    assert state.toggle_selection(state.voice[1], True) is True
+
+
+def test_draft_context_state_sync_config_lowers_limits_unchecking_from_tail() -> None:
+    state = DraftContextState(voice_limit=4, knowledge_limit=2)
+    v1, v2, v3, v4 = _make_post(1), _make_post(2), _make_post(3), _make_post(4)
+    k1, k2 = _make_post(5), _make_post(6)
+    for post in (v1, v2, v3, v4):
+        state.add_manual(post, "voice")
+    state.toggle_selection(state.voice[1], False)  # [True, False, True, True]
+    for post in (k1, k2):
+        state.add_manual(post, "knowledge")
+
+    cfg = AppConfig(
+        drafting=DraftingSettings(voice_examples_count=2, knowledge_examples_count=0)
+    )
+    state.sync_config(cfg)
+
+    assert state.voice_limit == 2
+    assert state.knowledge_limit == 0
+    assert [x.post.id for x in state.voice] == [v1.id, v2.id, v3.id, v4.id]
+    assert [x.selected for x in state.voice] == [True, False, True, False]
+    assert [x.post.id for x in state.knowledge] == [k1.id, k2.id]
+    assert [x.selected for x in state.knowledge] == [False, False]
