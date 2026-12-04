@@ -17,11 +17,14 @@ from linkedin_idea_to_post.config import (
 )
 from linkedin_idea_to_post.ui.gui import config_state as config_state_mod
 from linkedin_idea_to_post.ui.gui.config_state import (
+    LLM_MODELS_BY_PROVIDER,
     ConfigState,
     apply_config_save,
     embedding_model_options,
     format_config_value,
-    llm_model_options,
+    join_llm_model,
+    llm_models_for_provider,
+    split_llm_model,
 )
 
 
@@ -77,31 +80,13 @@ def test_format_config_value_masks_and_reveals_secret_str() -> None:
     assert format_config_value("api_key", SecretStr("   "), reveal_secrets=False) == "—"
 
 
-def test_config_state_toggle_and_sections_unwrap_secrets(tmp_path: Path) -> None:
+def test_config_state_toggle_secrets(tmp_path: Path) -> None:
     toml_path = tmp_path / "config.toml"
     state = ConfigState(resolved_path=toml_path)
     assert state.resolved_path == toml_path
     assert state.reveal_secrets is False
     assert state.toggle_secrets() is True
     assert state.toggle_secrets() is False
-
-    cfg = AppConfig(writer_llm=LlmSettings(api_key=SecretStr("top-secret")))
-    sections = state.config_sections(cfg)
-    assert "storage" in sections
-    assert "drafting" in sections
-    assert "embedding" in sections
-    assert (
-        format_config_value(
-            "api_key", sections["writer_llm"]["api_key"], reveal_secrets=False
-        )
-        == "••••••••"
-    )
-    assert (
-        format_config_value(
-            "api_key", sections["writer_llm"]["api_key"], reveal_secrets=True
-        )
-        == "top-secret"
-    )
 
 
 def test_enter_edit_and_cancel_edit_lifecycle_and_idempotency(tmp_path: Path) -> None:
@@ -241,7 +226,10 @@ def test_api_key_edit_semantics_and_env_lock(tmp_path: Path) -> None:
     state.set_clear_api_key(True)
     assert state.clear_api_key is True
     assert state.api_key_input == ""
+    # Mutators clear stale writer_llm.api_key field errors.
+    state.field_errors["writer_llm.api_key"] = "stale error"
     state.set_api_key_input("  new-secret-key  ")
+    assert "writer_llm.api_key" not in state.field_errors
     assert state.clear_api_key is False
     assert state.resolve_api_key_action() == ("set", "new-secret-key")
     built, errors = state.validate_and_build(cfg)
@@ -249,8 +237,10 @@ def test_api_key_edit_semantics_and_env_lock(tmp_path: Path) -> None:
     assert built is not None
     assert built.writer_llm.api_key.get_secret_value() == "new-secret-key"
 
-    # set_clear_api_key(True) clears any drafted api_key_input.
+    # set_clear_api_key(True) clears any drafted api_key_input and stale errors.
+    state.field_errors["writer_llm.api_key"] = "stale error"
     state.set_clear_api_key(True)
+    assert "writer_llm.api_key" not in state.field_errors
     assert state.api_key_input == ""
     assert state.clear_api_key is True
     assert state.resolve_api_key_action() == ("clear", None)
@@ -315,19 +305,111 @@ def test_validate_and_build_valid_and_invalid_field_error_mapping(
     assert state.field_errors == errors
 
 
+def test_split_join_and_provider_model_catalog() -> None:
+    assert split_llm_model("openai/gpt-6.1-sol") == ("openai", "gpt-6.1-sol")
+    assert split_llm_model("claude/claude-sonnet-5-5") == (
+        "anthropic",
+        "claude-sonnet-5-5",
+    )
+    assert split_llm_model("google/gemini-4-neon") == ("gemini", "gemini-4-neon")
+    assert split_llm_model("gpt-4o-mini") == ("openai", "gpt-4o-mini")
+    assert split_llm_model("claude-3-5-sonnet") == ("anthropic", "claude-3-5-sonnet")
+    assert split_llm_model("ollama/llama3") == ("custom", "ollama/llama3")
+    assert split_llm_model("bare-model") == ("custom", "bare-model")
+    assert split_llm_model("   ") == ("custom", "")
+    assert split_llm_model(None) == ("custom", "")
+
+    assert join_llm_model("openai", "gpt-6.1-sol") == "openai/gpt-6.1-sol"
+    assert join_llm_model("openai", "openai/gpt-4o") == "openai/gpt-4o"
+    assert join_llm_model("gemini", "anthropic/claude-opus-5-5") == (
+        "anthropic/claude-opus-5-5"
+    )
+    assert join_llm_model("gemini", "claude/claude-sonnet-5-5") == (
+        "anthropic/claude-sonnet-5-5"
+    )
+    assert join_llm_model("custom", "ollama/llama3") == "ollama/llama3"
+    assert join_llm_model("gemini", "   ") == ""
+    assert join_llm_model("openai", "openai/") == ""
+    assert join_llm_model("openai", "openai/   ") == ""
+    assert join_llm_model("custom", "/llama3") == ""
+    assert join_llm_model("custom", "/") == ""
+
+    assert llm_models_for_provider("gemini") == list(LLM_MODELS_BY_PROVIDER["gemini"])
+    assert llm_models_for_provider("openai", "gpt-6.1-sol") == list(
+        LLM_MODELS_BY_PROVIDER["openai"]
+    )
+    with_custom = llm_models_for_provider("openai", "gpt-4o")
+    assert with_custom[-1] == "gpt-4o"
+    assert len(with_custom) == len(LLM_MODELS_BY_PROVIDER["openai"]) + 1
+    assert llm_models_for_provider("custom", "ollama/llama3") == ["ollama/llama3"]
+
+
+def test_provider_changed_reminder_and_env_locks(tmp_path: Path) -> None:
+    cfg = _make_config(tmp_path, model="gemini/gemini-3.5-flash-lite")
+    state = ConfigState(resolved_path=tmp_path / "config.toml")
+    state.enter_edit(cfg)
+
+    # Same provider (initial or another Gemini model) does not trigger reminder.
+    assert state.provider_changed(cfg) is False
+    state.set_field("writer_llm.model", "gemini/gemini-4-neon")
+    assert state.provider_changed(cfg) is False
+
+    # Switching provider triggers reminder until a new API key is entered or cleared.
+    state.set_field("writer_llm.model", "openai/gpt-6.1-sol")
+    assert state.provider_changed(cfg) is True
+    state.set_clear_api_key(True)
+    assert state.provider_changed(cfg) is False
+    state.set_clear_api_key(False)
+    assert state.provider_changed(cfg) is True
+    state.set_api_key_input("sk-new-key")
+    assert state.provider_changed(cfg) is False
+    state.set_api_key_input("")
+    assert state.provider_changed(cfg) is True
+
+    # Bare known model names still detect cross-provider switches accurately.
+    bare_cfg = _make_config(tmp_path, model="gpt-4o-mini")
+    bare_state = ConfigState(resolved_path=tmp_path / "config.toml")
+    bare_state.enter_edit(bare_cfg)
+    bare_state.set_field("writer_llm.model", "openai/gpt-6.1-sol")
+    assert bare_state.provider_changed(bare_cfg) is False
+    bare_state.set_field("writer_llm.model", "claude-3-5-sonnet")
+    assert bare_state.provider_changed(bare_cfg) is True
+
+    # Env-locked API key suppresses the reminder.
+    locked_key = ConfigState(
+        resolved_path=tmp_path / "config.toml",
+        env_overrides={"writer_llm.api_key": "WRITER_LLM__API_KEY"},
+    )
+    locked_key.enter_edit(cfg)
+    locked_key.set_field("writer_llm.model", "anthropic/claude-sonnet-5-5")
+    assert locked_key.provider_changed(cfg) is False
+
+    # Fresh setup with no saved API key never warns about mismatched key.
+    no_key_cfg = _make_config(
+        tmp_path, api_key="", model="gemini/gemini-3.5-flash-lite"
+    )
+    no_key_state = ConfigState(resolved_path=tmp_path / "config.toml")
+    no_key_state.enter_edit(no_key_cfg)
+    no_key_state.set_field("writer_llm.model", "openai/gpt-6.1-sol")
+    assert no_key_state.provider_changed(no_key_cfg) is False
+
+    # Custom-to-custom provider switch compares normalized raw provider prefixes.
+    custom_cfg = _make_config(tmp_path, model="ollama/llama3")
+    custom_state = ConfigState(resolved_path=tmp_path / "config.toml")
+    custom_state.enter_edit(custom_cfg)
+    custom_state.set_field("writer_llm.model", "ollama/phi4")
+    assert custom_state.provider_changed(custom_cfg) is False
+    custom_state.set_field("writer_llm.model", "mistral/large")
+    assert custom_state.provider_changed(custom_cfg) is True
+
+
 def test_model_options_custom_llm_model_and_status_pill(tmp_path: Path) -> None:
     preset_model = LlmSettings().model
     cfg_ready = _make_config(tmp_path, api_key="secret", model=preset_model)
     cfg_missing_key = _make_config(tmp_path, api_key="", model=preset_model)
 
-    base_llm_options = llm_model_options()
-    assert preset_model in base_llm_options
-    assert llm_model_options("   ") == base_llm_options
-    assert llm_model_options(preset_model) == base_llm_options
-
-    custom_model = "anthropic/claude-sonnet-4-20250514"
-    with_custom = llm_model_options(custom_model)
-    assert with_custom[custom_model] == f"{custom_model} (Custom)"
+    provider, model_name = split_llm_model(preset_model)
+    assert model_name in llm_models_for_provider(provider)
 
     custom_embedding = "org/custom-embedder"
     assert (
@@ -335,6 +417,7 @@ def test_model_options_custom_llm_model_and_status_pill(tmp_path: Path) -> None:
         == f"{custom_embedding} (Custom)"
     )
 
+    custom_model = "anthropic/claude-sonnet-4-20250514"
     state = ConfigState(resolved_path=tmp_path / "config.toml")
     state.enter_edit(cfg_ready)
     state.set_field("writer_llm.model", custom_model)
@@ -472,3 +555,75 @@ def test_apply_config_save_invalid_form_blocks_save(
     assert not toml_path.exists()
     assert not secrets_path.exists()
     assert ctx.config.writer_llm.temperature == 0.5
+
+
+def test_select_provider_preserves_unlisted_active_model_on_switch_back(
+    tmp_path: Path,
+) -> None:
+    cfg = _make_config(tmp_path, model="openai/gpt-4o")
+    state = ConfigState(resolved_path=tmp_path / "config.toml")
+    state.enter_edit(cfg)
+
+    options, selected = state.select_provider("gemini", cfg)
+    assert options == list(LLM_MODELS_BY_PROVIDER["gemini"])
+    assert selected == LLM_MODELS_BY_PROVIDER["gemini"][0]
+    assert state.form_values["writer_llm.model"] == f"gemini/{selected}"
+
+    back_options, back_selected = state.select_provider("openai", cfg)
+    assert back_selected == "gpt-4o"
+    assert "gpt-4o" in back_options
+    assert state.form_values["writer_llm.model"] == "openai/gpt-4o"
+
+
+def test_select_model_canonicalizes_aliases_and_cross_provider_entries(
+    tmp_path: Path,
+) -> None:
+    cfg = _make_config(tmp_path, model="gemini/gemini-3.5-flash-lite")
+    state = ConfigState(resolved_path=tmp_path / "config.toml")
+    state.enter_edit(cfg)
+
+    provider, options, model = state.select_model("gemini", "claude/claude-sonnet-5-5")
+    assert provider == "anthropic"
+    assert model == "claude-sonnet-5-5"
+    assert "claude-sonnet-5-5" in options
+    assert state.form_values["writer_llm.model"] == "anthropic/claude-sonnet-5-5"
+
+    custom_provider, custom_options, custom_model = state.select_model(
+        "anthropic", "ollama/llama3"
+    )
+    assert custom_provider == "custom"
+    assert custom_options == ["ollama/llama3"]
+    assert custom_model == "ollama/llama3"
+    assert state.form_values["writer_llm.model"] == "ollama/llama3"
+
+
+def test_apply_config_save_reload_failure_reports_disk_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config_state_mod, "detect_env_overrides", lambda: {})
+    cfg = _make_config(
+        tmp_path,
+        local_model_path=default_local_model_path(
+            "BAAI/bge-large-en-v1.5", base_dir=tmp_path
+        ),
+    )
+    ctx = AppContext(config=cfg)
+
+    def _fail_reload(_new_cfg: AppConfig) -> frozenset[str]:
+        raise RuntimeError("reload exploded")
+
+    monkeypatch.setattr(ctx, "reload_config", _fail_reload)
+    toml_path = tmp_path / "config.toml"
+    secrets_path = tmp_path / "secrets.toml"
+    state = ConfigState(resolved_path=toml_path, secrets_path=secrets_path)
+    state.enter_edit(cfg)
+    state.set_field("writer_llm.temperature", 0.9)
+
+    result = apply_config_save(ctx, state)
+
+    assert result.ok is False
+    assert result.tone == "negative"
+    assert "saved to disk" in result.message
+    assert "reload exploded" in result.message
+    assert toml_path.exists()
+    assert state.mode == "edit"

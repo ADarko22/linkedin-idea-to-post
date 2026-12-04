@@ -12,7 +12,7 @@ from linkedin_idea_to_post.config import ConfigurationError, LlmSettings
 @pytest.fixture
 def sample_llm_settings() -> LlmSettings:
     return LlmSettings(
-        model="gpt-40-mini",
+        model="gpt-4o-mini",
         api_key=SecretStr("sk_test_secret-123"),
         temperature=0.7,
         max_tokens=1024,
@@ -42,6 +42,63 @@ def test_build_llm_online_without_api_key_raises_configuration_error():
         build_llm(llm_settings=default_llm_settings, offline=False)
 
 
-def test_build_llm_online_build_configured_llm(sample_llm_settings: LlmSettings):
-    llm = build_llm(llm_settings=sample_llm_settings, offline=False)
+@pytest.mark.parametrize(
+    ("model", "expected_provider", "expected_model_id"),
+    [
+        ("gemini/gemini-3.5-flash-lite", "gemini", "gemini-3.5-flash-lite"),
+        ("gemini/gemini-4-hydrogen", "gemini", "gemini-4-hydrogen"),
+        ("gemini/gemini-4-neon", "gemini", "gemini-4-neon"),
+        ("openai/gpt-6.1-sol", "openai", "gpt-6.1-sol"),
+        ("anthropic/claude-fable-5-2", "anthropic", "claude-fable-5-2"),
+    ],
+)
+def test_build_llm_online_constructs_supported_providers(
+    model: str, expected_provider: str, expected_model_id: str
+) -> None:
+    settings = LlmSettings(
+        model=model,
+        api_key=SecretStr("sk-test-secret-123"),
+        temperature=0.7,
+        max_tokens=1024,
+    )
+
+    llm = build_llm(llm_settings=settings, offline=False)
+
     assert isinstance(llm, BaseLLM)
+    assert llm.provider == expected_provider
+    assert expected_model_id in llm.model
+    assert llm.api_key == "sk-test-secret-123"
+    assert llm.temperature == 0.7
+    assert getattr(llm, "max_tokens", None) == 1024
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        ImportError("No module named 'some_provider'"),
+        ValueError("Unknown provider route"),
+    ],
+)
+def test_build_llm_translates_provider_init_errors(
+    monkeypatch: pytest.MonkeyPatch, exc: Exception
+) -> None:
+    def _raise_error(*_args: object, **_kwargs: object) -> BaseLLM:
+        raise exc
+
+    monkeypatch.setattr(
+        "linkedin_idea_to_post.adapters.ai_workflow.llm_factory.LLM",
+        _raise_error,
+    )
+    settings = LlmSettings(
+        model="some-provider/custom-model",
+        api_key=SecretStr("sk-test-secret-123"),
+    )
+
+    with pytest.raises(
+        ConfigurationError,
+        match="Unable to initialize LLM for model 'some-provider/custom-model'",
+    ) as exc_info:
+        build_llm(llm_settings=settings, offline=False)
+
+    assert exc_info.value.hint is not None
+    assert exc_info.value.__cause__ is exc

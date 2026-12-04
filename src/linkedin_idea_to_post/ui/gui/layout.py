@@ -260,6 +260,19 @@ def status_banner() -> tuple[ui.row, ui.label]:
     return banner, label
 
 
+def warning_banner(
+    message: str,
+    *,
+    icon: str = "warning_amber",
+    icon_color: str = ThemeColor.WARNING,
+) -> tuple[ui.row, ui.label]:
+    banner = ui.row().classes(LayoutClass.BANNER_WARNING)
+    with banner:
+        primitives.icon(icon, size="xs", color=icon_color)
+        label = ui.label(message).classes(LayoutClass.BANNER_TEXT)
+    return banner, label
+
+
 def pagination_bar(
     initial_text: str,
     on_prev: Callable[..., Any],

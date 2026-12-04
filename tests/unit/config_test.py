@@ -222,9 +222,60 @@ def test_invalid_toml_and_schema_raise_errors() -> None:
         load_config_from_toml_text('[embedding]\ndevice = "tpu"\n')
 
 
+@pytest.mark.parametrize(
+    "anthropic_model",
+    [
+        "anthropic/claude-sonnet-4-6",
+        "ANTHROPIC/claude-opus-4-6",
+        "claude/claude-haiku-4-5",
+        "claude-3-5-sonnet",
+    ],
+)
+def test_anthropic_temperature_is_capped_at_one(anthropic_model: str) -> None:
+    assert LlmSettings(model=anthropic_model, temperature=1.0).temperature == 1.0
+
+    with pytest.raises(ValidationError) as exc_info:
+        AppConfig.model_validate(
+            {"writer_llm": {"model": anthropic_model, "temperature": 1.1}}
+        )
+
+    errors = exc_info.value.errors()
+    assert len(errors) == 1
+    assert errors[0]["loc"] == ("writer_llm", "temperature")
+    assert (
+        "Anthropic models require temperature between 0.0 and 1.0." in errors[0]["msg"]
+    )
+
+
+@pytest.mark.parametrize("model", ["gemini/gemini-2.5-flash", "openai/gpt-4.1-mini"])
+def test_gemini_and_openai_accept_temperature_up_to_two(model: str) -> None:
+    assert LlmSettings(model=model, temperature=2.0).temperature == 2.0
+
+    with pytest.raises(ValidationError):
+        LlmSettings(model=model, temperature=2.1)
+
+
 def test_repo_config_toml_matches_defaults() -> None:
     repo_config_path = Path(__file__).resolve().parents[2] / "config.toml"
     cfg = load_config_from_toml_text(repo_config_path.read_text(encoding="utf-8"))
 
     assert cfg == load_config_from_toml_text("")
     assert cfg.embedding.device == "auto"
+
+
+def test_resolve_llm_provider_handles_aliases_bare_prefixes_and_custom() -> None:
+    from linkedin_idea_to_post.config import resolve_llm_provider
+
+    assert (spec := resolve_llm_provider("google/gemini-4-neon")) is not None
+    assert spec.id == "gemini"
+    assert (spec := resolve_llm_provider("claude/claude-sonnet-5-5")) is not None
+    assert spec.id == "anthropic"
+    assert (spec := resolve_llm_provider("gpt-4o-mini")) is not None
+    assert spec.id == "openai"
+    assert (spec := resolve_llm_provider("o3-mini")) is not None
+    assert spec.id == "openai"
+    assert (spec := resolve_llm_provider("claude-3-5-sonnet")) is not None
+    assert spec.id == "anthropic"
+    assert resolve_llm_provider("ollama/claude-3") is None
+    assert resolve_llm_provider("custom-model") is None
+    assert resolve_llm_provider("   ") is None

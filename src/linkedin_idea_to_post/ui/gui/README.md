@@ -99,8 +99,8 @@ The header navbar uses icon-only tabs with hover labels in the following order:
 * **Import**: 2-column workspace for importing historical posts from CSV files into the local archive and viewing import
   summaries/warnings.
 * **Config**: Single-column View ↔ Edit workspace with a `Ready` / `API Key Required` status pill, secret masking
-  toggle,
-  collapsible **Advanced Settings** (*Embedding*, *Storage*), curated embedding presets with dimension-change warning,
-  locked `Set via <ENV_VAR>` badges for environment overrides, atomic persistence (`config.toml` + `0o600`
+  toggle, LLM model presets for Google Gemini, OpenAI (ChatGPT), and Anthropic (Claude) plus custom `<provider>/<model>`
+  entry, collapsible **Advanced Settings** (*Embedding*, *Storage*), curated embedding presets with dimension-change
+  warning, locked `Set via <ENV_VAR>` badges for environment overrides, atomic persistence (`config.toml` + `0o600`
   `secrets.toml`), busy-task guard preventing reloads mid-job, and selective live `AppContext` reload.
 * **Light / Dark Theme**: Toggle between low-contrast pastel light and dark palettes from the header theme button.

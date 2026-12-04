@@ -23,15 +23,24 @@ def build_llm(llm_settings: LlmSettings | None, offline: bool = False) -> BaseLL
     if not api_key:
         raise ConfigurationError(
             "LLM API key is missing.",
-            hint="Configure your API key in Settings or set WRITER_LLM__API_KEY.",
+            hint="Configure your API key in your configuration or set WRITER_LLM__API_KEY.",
         )
 
-    return LLM(
-        model=llm_settings.model,
-        api_key=api_key,
-        temperature=llm_settings.temperature,
-        max_tokens=llm_settings.max_tokens,
-    )
+    try:
+        return LLM(
+            model=llm_settings.model,
+            api_key=api_key,
+            temperature=llm_settings.temperature,
+            max_tokens=llm_settings.max_tokens,
+        )
+    except (ImportError, ValueError) as exc:
+        raise ConfigurationError(
+            f"Unable to initialize LLM for model '{llm_settings.model}': {exc}",
+            hint=(
+                "Verify the <provider>/<model> ID or install the required "
+                "CrewAI provider extra."
+            ),
+        ) from exc
 
 
 class PromptEchoLLM(BaseLLM):

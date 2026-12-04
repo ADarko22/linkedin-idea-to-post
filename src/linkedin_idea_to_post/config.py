@@ -10,7 +10,14 @@ from pathlib import Path
 from typing import Any, Literal
 
 from platformdirs import user_data_path
-from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    SecretStr,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic.fields import FieldInfo
 from pydantic_settings import (
     BaseSettings,
@@ -27,6 +34,86 @@ EmbeddingDevice = Literal["auto", "cpu", "cuda", "mps"]
 _TOML_OVERRIDE: ContextVar[dict[str, Any] | None] = ContextVar(
     "_TOML_OVERRIDE", default=None
 )
+
+
+@dataclass(frozen=True)
+class LlmProviderSpec:
+    id: str
+    label: str
+    short_label: str
+    aliases: tuple[str, ...]
+    bare_prefixes: tuple[str, ...]
+    max_temperature: float
+    models: tuple[str, ...]
+
+
+LLM_PROVIDER_SPECS: tuple[LlmProviderSpec, ...] = (
+    LlmProviderSpec(
+        id="gemini",
+        label="Google Gemini",
+        short_label="Google Gemini",
+        aliases=("gemini", "google"),
+        bare_prefixes=("gemini-",),
+        max_temperature=2.0,
+        models=(
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
+            "gemini-4-hydrogen",
+            "gemini-4-neon",
+            "gemini-4-carbon",
+            "gemini-4-argon",
+        ),
+    ),
+    LlmProviderSpec(
+        id="openai",
+        label="OpenAI (ChatGPT)",
+        short_label="OpenAI",
+        aliases=("openai",),
+        bare_prefixes=("gpt-", "o1", "o3", "o4"),
+        max_temperature=2.0,
+        models=(
+            "gpt-6.1-sol",
+            "gpt-6.1-terra",
+            "gpt-6-luna",
+            "gpt-6-astra",
+            "gpt-5.4",
+            "gpt-5-mini",
+        ),
+    ),
+    LlmProviderSpec(
+        id="anthropic",
+        label="Anthropic (Claude)",
+        short_label="Anthropic",
+        aliases=("anthropic", "claude"),
+        bare_prefixes=("claude-",),
+        max_temperature=1.0,
+        models=(
+            "claude-fable-5-2",
+            "claude-mythos-5-2",
+            "claude-sonnet-5-5",
+            "claude-opus-5-5",
+            "claude-haiku-5-5",
+            "claude-sonnet-4-6",
+        ),
+    ),
+)
+
+
+def resolve_llm_provider(model: str) -> LlmProviderSpec | None:
+    """Resolve ``<provider>/<model>`` or a bare model ID to its provider spec."""
+    cleaned = model.strip().lower()
+    if not cleaned:
+        return None
+    if "/" in cleaned:
+        prefix = cleaned.split("/", 1)[0].strip()
+        for spec in LLM_PROVIDER_SPECS:
+            if prefix in spec.aliases:
+                return spec
+        return None
+    for spec in LLM_PROVIDER_SPECS:
+        if cleaned.startswith(spec.bare_prefixes):
+            return spec
+    return None
 
 
 @dataclass(frozen=True)
@@ -233,6 +320,24 @@ class LlmSettings(BaseModel):
         if not stripped:
             raise ValueError("LLM model must not be empty.")
         return stripped
+
+    @field_validator("temperature")
+    @classmethod
+    def _validate_provider_temperature(
+        cls, value: float, info: ValidationInfo
+    ) -> float:
+        # Validate on `temperature` rather than at model level so Pydantic reports
+        # loc=("writer_llm", "temperature"), mapping inline GUI errors automatically.
+        # Relies on `model` being declared before `temperature`.
+        model = info.data.get("model")
+        if isinstance(model, str):
+            spec = resolve_llm_provider(model)
+            if spec is not None and value > spec.max_temperature:
+                raise ValueError(
+                    f"{spec.short_label} models require temperature between 0.0 and "
+                    f"{spec.max_temperature}."
+                )
+        return value
 
     @property
     def has_api_key(self) -> bool:

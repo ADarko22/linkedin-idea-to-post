@@ -51,10 +51,9 @@ class Draft(BaseModel):
 class DraftGenerationError(RuntimeError):
     """Raised when drafting fails due to LLM API, network, or output errors."""
 
-    def __init__(self, message: str, *, retryable: bool = False) -> None:
+    def __init__(self, message: str) -> None:
         super().__init__(message)
         self.message = message
-        self.retryable = retryable
 
 
 class DraftWriter(Protocol):

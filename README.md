@@ -1,8 +1,9 @@
 # linkedin-idea-to-post
 
-An AI-assisted drafting tool powered by **CrewAI** and **Google Gemini** that retrieves relevant past posts (combining
-full-text search, semantic embeddings, rank fusion, and word-count proximity), builds a voice and knowledge context, and
-generates LinkedIn posts tailored to your style and stance.
+An AI-assisted drafting tool powered by **CrewAI** (supporting **Google Gemini**, **OpenAI / ChatGPT**, and
+**Anthropic / Claude**) that retrieves relevant past posts (combining full-text search, semantic embeddings, rank
+fusion, and word-count proximity), builds a voice and knowledge context, and generates LinkedIn posts tailored to your
+style and stance.
 
 ## Interfaces
 
@@ -99,6 +100,19 @@ Any setting overridden by an environment variable is locked in the GUI **Config*
 | `DRAFTING__<FIELD>`       | CLI & GUI | *(see file)* | Override `VOICE_EXAMPLES_COUNT`, `KNOWLEDGE_EXAMPLES_COUNT`, or `DRAFT_HISTORY_LIMIT`.             |
 | `EMBEDDING__<FIELD>`      | CLI & GUI | *(see file)* | Override `MODEL_NAME`, `LOCAL_MODEL_PATH`, or `DEVICE` (`auto`, `cpu`, `cuda`, `mps`).             |
 | `STORAGE__<FIELD>`        | CLI & GUI | *(see file)* | Override `DB_PATH` or `POST_GET_ALL_PAGE_SIZE`.                                                    |
+
+#### 4. Supported LLM Providers
+
+Set `[writer_llm].model` using CrewAI's `<provider>/<model>` format and provide the matching provider API key in
+**Config** (stored in `APP_DIR / "secrets.toml"`) or via `WRITER_LLM__API_KEY`:
+
+- **Google Gemini**: e.g. `gemini/gemini-3.5-flash-lite` (default), `gemini/gemini-3.8-flash`,
+  `gemini/gemini-4-hydrogen`, `gemini/gemini-4-neon`, `gemini/gemini-4-carbon`, `gemini/gemini-4-argon` (`temperature`
+  `0.0–2.0`)
+- **OpenAI (ChatGPT)**: e.g. `openai/gpt-6.1-sol`, `openai/gpt-6.1-terra`, `openai/gpt-6-luna`, `openai/gpt-6-astra`,
+  `openai/gpt-5.4`, `openai/gpt-5-mini` (`temperature` `0.0–2.0`)
+- **Anthropic (Claude)**: e.g. `anthropic/claude-fable-5-2`, `anthropic/claude-mythos-5-2`, `anthropic/claude-sonnet-5-5`,
+  `anthropic/claude-opus-5-5`, `anthropic/claude-haiku-5-5`, `anthropic/claude-sonnet-4-6` (`temperature` `0.0–1.0`)
 
 ## Development Commands
 

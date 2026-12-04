@@ -50,12 +50,11 @@ def build_draft_tab(
         )
 
     with layout.page_container():
-        with ui.row().classes(LayoutClass.BANNER_WARNING) as api_key_banner:
-            primitives.icon("warning_amber", size="xs", color=ThemeColor.WARNING)
-            ui.label(
-                "No LLM API key configured. Add your API key in Configuration to generate drafts."
-            ).classes(LayoutClass.BANNER_TEXT)
-            if on_open_settings is not None:
+        api_key_banner, _ = layout.warning_banner(
+            "No LLM API key configured. Add your API key in Configuration to generate drafts."
+        )
+        if on_open_settings is not None:
+            with api_key_banner:
                 primitives.button(
                     "Configure API Key",
                     icon="settings",
@@ -233,15 +232,11 @@ def build_draft_tab(
             except ConfigurationError as exc:
                 message = f"{exc} {exc.hint}" if exc.hint else str(exc)
                 sync_status()
-                ui.notify(message, type="warning")
+                ui.notify(message, type="warning", close_button=True, timeout=8000)
             except DraftGenerationError as exc:
-                message = (
-                    exc.message
-                    or str(exc)
-                    or "Draft generation failed. Please try again."
-                )
+                message = str(exc) or "Draft generation failed. Please try again."
                 sync_status()
-                ui.notify(message, type="negative")
+                ui.notify(message, type="negative", close_button=True, timeout=8000)
             except Exception as exc:
                 sync_status()
                 ui.notify(f"Unexpected error: {exc}", type="negative")

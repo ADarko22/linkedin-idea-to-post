@@ -11,6 +11,7 @@ Responsibilities:
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -20,27 +21,35 @@ from pydantic import SecretStr, ValidationError
 from linkedin_idea_to_post.app_context import AppContext, ContextBusyError
 from linkedin_idea_to_post.config import (
     EMBEDDING_MODEL_PRESETS,
+    LLM_PROVIDER_SPECS,
     AppConfig,
     detect_env_overrides,
     ensure_app_dirs,
+    resolve_llm_provider,
     resolve_secrets_path,
 )
 from linkedin_idea_to_post.config_store import ApiKeyAction, save_config
 
+logger = logging.getLogger(__name__)
+
 _SECRET_HINTS = ("key", "secret", "token", "password")
 _API_KEY_FIELD = "writer_llm.api_key"
+_LLM_MODEL_FIELD = "writer_llm.model"
 _EMBEDDING_MODEL_FIELD = "embedding.model_name"
 _EMBEDDING_LOCAL_PATH_FIELD = "embedding.local_model_path"
 # Excluded from the generic form buffer: api_key uses 3-state secret controls and
 # local_model_path is read-only in the GUI (derived automatically on model switch).
 _NON_FORM_FIELDS = frozenset({_API_KEY_FIELD, _EMBEDDING_LOCAL_PATH_FIELD})
 
-LLM_MODEL_PRESETS: tuple[tuple[str, str], ...] = (
-    ("gemini/gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite (Default)"),
-    ("gemini/gemini-2.5-flash", "Gemini 2.5 Flash"),
-    ("gemini/gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite"),
-    ("gemini/gemini-2.5-pro", "Gemini 2.5 Pro"),
-)
+LLM_PROVIDERS: dict[str, str] = {spec.id: spec.label for spec in LLM_PROVIDER_SPECS}
+
+LLM_MODELS_BY_PROVIDER: dict[str, tuple[str, ...]] = {
+    spec.id: spec.models for spec in LLM_PROVIDER_SPECS
+}
+
+_PROVIDER_BY_ALIAS: dict[str, str] = {
+    alias: spec.id for spec in LLM_PROVIDER_SPECS for alias in spec.aliases
+}
 
 DEVICE_OPTIONS: dict[str, str] = {
     "auto": "Auto (CUDA -> MPS -> CPU)",
@@ -50,13 +59,68 @@ DEVICE_OPTIONS: dict[str, str] = {
 }
 
 
-def llm_model_options(current_model: str | None = None) -> dict[str, str]:
-    """Return preset LLM model options, preserving an unlisted active model."""
-    options = dict(LLM_MODEL_PRESETS)
-    cleaned = (current_model or "").strip()
-    if cleaned and cleaned not in options:
-        options[cleaned] = f"{cleaned} (Custom)"
-    return options
+def _canonical_provider(raw_provider: str) -> str:
+    cleaned = raw_provider.strip().lower()
+    return _PROVIDER_BY_ALIAS.get(cleaned, cleaned)
+
+
+def provider_prefix(full_model: str | None) -> str:
+    """Return the canonical provider ID for ``full_model``, or ``''``."""
+    cleaned = (full_model or "").strip()
+    if not cleaned:
+        return ""
+    if spec := resolve_llm_provider(cleaned):
+        return spec.id
+    if "/" in cleaned:
+        raw_provider, _ = cleaned.split("/", 1)
+        return raw_provider.strip().lower()
+    return ""
+
+
+def split_llm_model(full_model: str | None) -> tuple[str, str]:
+    """Split a model ID into ``(provider, model_name)`` or ``('custom', raw)``."""
+    cleaned = (full_model or "").strip()
+    if not cleaned:
+        return ("custom", "")
+    spec = resolve_llm_provider(cleaned)
+    if spec is not None:
+        if "/" in cleaned:
+            _, model_name = cleaned.split("/", 1)
+            return (spec.id, model_name.strip())
+        return (spec.id, cleaned)
+    return ("custom", cleaned)
+
+
+def join_llm_model(provider: str, model_name: str) -> str:
+    """Combine provider and model name without double-prefixing full IDs."""
+    cleaned_model = model_name.strip()
+    if not cleaned_model:
+        return ""
+    if "/" in cleaned_model:
+        raw_provider, raw_name = cleaned_model.split("/", 1)
+        raw_provider = raw_provider.strip()
+        raw_name = raw_name.strip()
+        if not raw_provider or not raw_name or raw_name.endswith("/"):
+            return ""
+        spec = resolve_llm_provider(cleaned_model)
+        canonical_prefix = spec.id if spec is not None else raw_provider
+        return f"{canonical_prefix}/{raw_name}"
+    canonical = _canonical_provider(provider)
+    if canonical in LLM_PROVIDERS:
+        return f"{canonical}/{cleaned_model}"
+    return cleaned_model
+
+
+def llm_models_for_provider(
+    provider: str, current_model_name: str | None = None
+) -> list[str]:
+    """Return curated models for ``provider``, appending a custom model when present."""
+    canonical = _canonical_provider(provider)
+    models = list(LLM_MODELS_BY_PROVIDER.get(canonical, ()))
+    cleaned = (current_model_name or "").strip()
+    if cleaned and cleaned not in models:
+        models.append(cleaned)
+    return models
 
 
 def embedding_model_options(current_model: str | None = None) -> dict[str, str]:
@@ -72,12 +136,11 @@ def embedding_model_options(current_model: str | None = None) -> dict[str, str]:
 
 
 def format_config_value(key: str, value: Any, *, reveal_secrets: bool) -> str:
-    # config.model_dump() keeps SecretStr instances intact; unwrap before formatting.
-    has_secret_getter = hasattr(value, "get_secret_value")
-    raw = value.get_secret_value() if has_secret_getter else value
+    is_secret_str = isinstance(value, SecretStr)
+    raw = value.get_secret_value() if is_secret_str else value
     if raw is None or (isinstance(raw, str) and not raw.strip()):
         return "—"
-    is_secret = has_secret_getter or any(hint in key.lower() for hint in _SECRET_HINTS)
+    is_secret = is_secret_str or any(hint in key.lower() for hint in _SECRET_HINTS)
     if is_secret and not reveal_secrets:
         return "••••••••"
     if isinstance(raw, (list, tuple, set)):
@@ -131,10 +194,6 @@ class ConfigState:
         return self.reveal_secrets
 
     @staticmethod
-    def config_sections(config: AppConfig) -> dict[str, Any]:
-        return config.model_dump()
-
-    @staticmethod
     def status_pill(config: AppConfig) -> tuple[str, Literal["ready", "warning"]]:
         if config.has_api_key:
             return ("Ready", "ready")
@@ -176,12 +235,57 @@ class ConfigState:
         self.form_values[field_key] = value
         self.field_errors.pop(field_key, None)
 
+    def select_provider(
+        self, new_provider: str, active_config: AppConfig
+    ) -> tuple[list[str], str | None]:
+        """Switch LLM provider, restoring the active model when returning to its provider."""
+        if self.is_env_locked(_LLM_MODEL_FIELD):
+            cur_provider, cur_model = split_llm_model(
+                str(self.form_values.get(_LLM_MODEL_FIELD) or "")
+            )
+            return (
+                llm_models_for_provider(cur_provider, cur_model or None),
+                cur_model or None,
+            )
+        active_provider, active_model = split_llm_model(active_config.writer_llm.model)
+        preserved = (
+            active_model if new_provider == active_provider and active_model else None
+        )
+        options = llm_models_for_provider(new_provider, preserved)
+        selected_model = preserved or (options[0] if options else "")
+        self.set_field(_LLM_MODEL_FIELD, join_llm_model(new_provider, selected_model))
+        return (options, selected_model or None)
+
+    def select_model(
+        self, current_provider: str, raw_model: str | None
+    ) -> tuple[str, list[str], str | None]:
+        """Apply a model selection or custom ID, canonicalizing cross-provider entries."""
+        if self.is_env_locked(_LLM_MODEL_FIELD):
+            cur_provider, cur_model = split_llm_model(
+                str(self.form_values.get(_LLM_MODEL_FIELD) or "")
+            )
+            return (
+                cur_provider,
+                llm_models_for_provider(cur_provider, cur_model or None),
+                cur_model or None,
+            )
+        selected_model = (raw_model or "").strip()
+        full_model = join_llm_model(current_provider, selected_model)
+        self.set_field(_LLM_MODEL_FIELD, full_model)
+        if "/" in selected_model and full_model:
+            resolved_provider, resolved_model = split_llm_model(full_model)
+            options = llm_models_for_provider(resolved_provider, resolved_model or None)
+            return (resolved_provider, options, resolved_model or None)
+        options = llm_models_for_provider(current_provider, selected_model or None)
+        return (current_provider, options, selected_model or None)
+
     def set_api_key_input(self, value: str | None) -> None:
         if self.is_env_locked(_API_KEY_FIELD):
             return
         self.api_key_input = "" if value is None else value
         if self.api_key_input.strip():
             self.clear_api_key = False
+        self.field_errors.pop(_API_KEY_FIELD, None)
 
     def set_clear_api_key(self, clear: bool) -> None:
         if self.is_env_locked(_API_KEY_FIELD):
@@ -189,6 +293,22 @@ class ConfigState:
         self.clear_api_key = bool(clear)
         if self.clear_api_key:
             self.api_key_input = ""
+        self.field_errors.pop(_API_KEY_FIELD, None)
+
+    def provider_changed(self, active_config: AppConfig) -> bool:
+        """True when editing a different LLM provider without a new API key yet."""
+        if not active_config.has_api_key:
+            return False
+        if self.is_env_locked(_LLM_MODEL_FIELD) or self.is_env_locked(_API_KEY_FIELD):
+            return False
+        if self.clear_api_key or (self.api_key_input or "").strip():
+            return False
+        current = self.form_values.get(_LLM_MODEL_FIELD)
+        if current is None or not str(current).strip():
+            return False
+        return provider_prefix(str(current)) != provider_prefix(
+            active_config.writer_llm.model
+        )
 
     def embedding_model_changed(self, active_config: AppConfig) -> bool:
         if self.is_env_locked(_EMBEDDING_MODEL_FIELD):
@@ -322,9 +442,10 @@ def apply_config_save(ctx: AppContext, state: ConfigState) -> SaveResult:
     except ContextBusyError:
         return SaveResult(ok=False, message=_SAVED_BUT_BUSY_WARNING, tone="warning")
     except Exception as exc:
+        logger.exception("Failed to reload configuration after saving to disk")
         return SaveResult(
             ok=False,
-            message=f"Failed to apply configuration: {exc}",
+            message=f"Settings were saved to disk, but failed to reload: {exc}",
             tone="negative",
         )
 
