@@ -9,10 +9,10 @@ from linkedin_idea_to_post.domain.post_helpers import post_from_draft
 from linkedin_idea_to_post.ui.gui.formatting import format_post_badge
 
 DEFAULT_MAX_HISTORY = 10
-DEFAULT_TARGET_WORDS = 220
-MIN_TARGET_WORDS = 50
-MAX_TARGET_WORDS = 1500
-WORD_COUNT_STEP = 25
+DEFAULT_TARGET_WORDS = 150
+MIN_TARGET_WORDS = 10
+MAX_TARGET_WORDS = 600
+WORD_COUNT_STEP = 10
 
 
 @dataclass
@@ -81,9 +81,18 @@ class DraftHistoryState:
         saved_label = format_post_badge(origin, status)
         return post, saved_label
 
-    def mark_active_saved(self, saved_label: str) -> None:
+    def current(self) -> DraftEntry | None:
         if 0 <= self.active < len(self.history):
-            self.history[self.active].saved = saved_label
+            return self.history[self.active]
+        return None
+
+    def mark_entry_saved(self, entry: DraftEntry, saved_label: str) -> None:
+        entry.saved = saved_label
+
+    def mark_active_saved(self, saved_label: str) -> None:
+        entry = self.current()
+        if entry is not None:
+            self.mark_entry_saved(entry, saved_label)
 
     def sync_config(self, cfg: AppConfig) -> None:
         # Defer trimming until the next record_draft so active edits stay intact.

@@ -1,14 +1,23 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Generator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from nicegui import ui
 
+from linkedin_idea_to_post.config import EMBEDDING_MODEL_PRESETS
 from linkedin_idea_to_post.ui.gui import primitives, styles
+from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.styles import LayoutClass, Props, ThemeColor
+
+if TYPE_CHECKING:
+    from linkedin_idea_to_post.app_context import AppContext
+
+_EMBEDDING_SIZE_HINTS: dict[str, str] = {
+    preset.model_name: preset.size_hint for preset in EMBEDDING_MODEL_PRESETS
+}
 
 CardSize = Literal["md", "sm", "fill", "compact", "interactive"]
 CardAccent = Literal["manual", "suggested"]
@@ -298,7 +307,30 @@ async def run_with_disabled[T](
         return await fn()
     finally:
         for btn in buttons:
-            btn.enable()
+            if not btn.is_deleted:
+                btn.enable()
+
+
+async def run_with_embedding_feedback[T](ctx: AppContext, fn: Callable[[], T]) -> T:
+    """Run a blocking embedding operation, showing a persistent spinner on first-run download."""
+    notification: ui.notification | None = None
+    if not ctx.embedding_model_is_cached():
+        model = ctx.config.embedding.model_name
+        size_hint = _EMBEDDING_SIZE_HINTS.get(model)
+        size_suffix = f" ({size_hint})" if size_hint else ""
+        notification = ui.notification(
+            f"Downloading embedding model {model}{size_suffix} on first use...",
+            spinner=True,
+            timeout=None,
+            type="info",
+        )
+    try:
+        return await run_blocking(fn, ctx=ctx)
+    finally:
+        if notification is not None and not notification.is_deleted:
+            # Client may have disconnected while the background download was running.
+            with suppress(RuntimeError):
+                notification.dismiss()
 
 
 _FILTER_MENU_SIZE_MAP: dict[FilterMenuSize, str] = {

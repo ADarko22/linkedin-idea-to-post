@@ -189,12 +189,16 @@ def build_import_tab(ctx: AppContext) -> None:
 
         async def _import() -> None:
             try:
-                result = await run_blocking(
+                result = await layout.run_with_embedding_feedback(
+                    ctx,
                     lambda: ctx.csv_importer.commit_posts(selected),
-                    ctx=ctx,
                 )
             except Exception as exc:
+                if preview_view.is_deleted:
+                    return
                 ui.notify(f"Failed to import posts: {exc}", type="negative")
+                return
+            if preview_view.is_deleted:
                 return
             msg = (
                 f"Successfully imported {result.committed_count} post(s) into storage."

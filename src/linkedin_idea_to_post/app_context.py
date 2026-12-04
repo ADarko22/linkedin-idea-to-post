@@ -14,6 +14,7 @@ from linkedin_idea_to_post.adapters.ai_workflow.crewai_draft_writer import (
 from linkedin_idea_to_post.adapters.ai_workflow.llm_factory import build_llm
 from linkedin_idea_to_post.adapters.embedding.embedding_generator import (
     PyTorchEmbeddingGenerator,
+    is_embedding_model_cached,
 )
 from linkedin_idea_to_post.adapters.persistence.database import (
     close_sqlite_connection,
@@ -44,6 +45,7 @@ from linkedin_idea_to_post.use_case.post_management.post_post_management_service
 
 if TYPE_CHECKING:
     import sqlite3
+
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +127,12 @@ class AppContext:
     @cached_property
     def retriever(self) -> SqlitePostRetriever:
         return SqlitePostRetriever(db_connection=self.db_connection)
+
+    def embedding_model_is_cached(self) -> bool:
+        generator = self.__dict__.get("embedding_generator")
+        if generator is not None and generator.is_loaded:
+            return True
+        return is_embedding_model_cached(self.config.embedding)
 
     @cached_property
     def embedding_generator(self) -> PyTorchEmbeddingGenerator:
@@ -216,10 +224,11 @@ class AppContext:
                     self.__dict__.pop(attr, None)
 
     def close(self) -> None:
-        try:
-            self._close_db_connection()
-        finally:
-            self._invalidate_cached_services()
+        with self._task_lock:
+            try:
+                self._close_db_connection()
+            finally:
+                self._invalidate_cached_services()
 
     def reload_config(self, new_config: AppConfig) -> frozenset[str]:
         with self._task_lock:

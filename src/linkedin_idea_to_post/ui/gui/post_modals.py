@@ -170,9 +170,9 @@ class ManagedPostModal:
                 ui.notify(str(exc), type="warning")
                 return
             try:
-                await run_blocking(
+                await layout.run_with_embedding_feedback(
+                    self._ctx,
                     lambda: self._ctx.post_store_manager.save_post(updated),
-                    ctx=self._ctx,
                 )
             except Exception as exc:
                 if not self.modal.dialog.is_deleted:

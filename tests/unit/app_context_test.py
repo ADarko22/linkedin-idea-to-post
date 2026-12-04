@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
 
+from linkedin_idea_to_post.adapters.embedding.embedding_generator import (
+    is_embedding_model_cached,
+)
 from linkedin_idea_to_post.adapters.persistence.database import close_sqlite_connection
-from linkedin_idea_to_post.app_context import AppContext
+from linkedin_idea_to_post.app_context import AppContext, ContextBusyError
 from linkedin_idea_to_post.config import (
     AppConfig,
     DraftingSettings,
@@ -15,6 +20,18 @@ from linkedin_idea_to_post.config import (
     LlmSettings,
     PersistenceSettings,
 )
+from linkedin_idea_to_post.domain.post import Post
+
+
+@pytest.fixture(autouse=True)
+def _forbid_real_sentence_transformer(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _fail(*_args: object, **_kwargs: object) -> object:
+        raise AssertionError("SentenceTransformer must not be loaded unexpectedly")
+
+    monkeypatch.setattr(
+        "linkedin_idea_to_post.adapters.embedding.embedding_generator.SentenceTransformer",
+        _fail,
+    )
 
 
 def _make_config(tmp_path: Path, name: str, page_size: int) -> AppConfig:
@@ -33,16 +50,14 @@ def _make_config(tmp_path: Path, name: str, page_size: int) -> AppConfig:
 
 
 def _warm_all_services(ctx: AppContext) -> dict[str, object]:
-    """Populate all cached services without loading a real PyTorch embedding model."""
-    stub_embedding_generator = MagicMock(name="embedding_generator")
-    ctx.__dict__["embedding_generator"] = stub_embedding_generator
+    """Populate all cached services without loading PyTorch weights."""
     return {
         "db_connection": ctx.db_connection,
         "unit_of_work": ctx.unit_of_work,
         "post_storage": ctx.post_storage,
         "embedding_storage": ctx.embedding_storage,
         "retriever": ctx.retriever,
-        "embedding_generator": stub_embedding_generator,
+        "embedding_generator": ctx.embedding_generator,
         "post_store_manager": ctx.post_store_manager,
         "draft_context_service": ctx.draft_context_service,
         "draft_service": ctx.draft_service,
@@ -252,8 +267,6 @@ def test_reload_config_embedding_invalidates_embedding_dependents_only(
 def test_track_task_guards_reload_config_and_restores_busy_state(
     tmp_path: Path,
 ) -> None:
-    from linkedin_idea_to_post.app_context import ContextBusyError
-
     cfg = _make_config(tmp_path, "app", page_size=15)
     new_cfg = cfg.model_copy(
         update={"writer_llm": cfg.writer_llm.model_copy(update={"temperature": 0.9})}
@@ -330,5 +343,117 @@ def test_subscribe_config_changed_notifies_isolates_errors_and_unsubscribes(
 
         unsub_fail()
         unsub_b()
+    finally:
+        ctx.close()
+
+
+def test_embedding_model_is_cached_reflects_disk_memory_and_reload(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cfg = _make_config(tmp_path, "cache_check", page_size=15)
+    ctx = AppContext(config=cfg, offline=True)
+    try:
+        # Instantiating the lazy generator does not count as cached before weights load.
+        assert ctx.embedding_generator.is_loaded is False
+        assert ctx.embedding_model_is_cached() is False
+
+        # Populating the local model directory makes it cached on disk.
+        model_dir = cfg.embedding.local_model_path
+        model_dir.mkdir(parents=True, exist_ok=True)
+        (model_dir / "config.json").write_text("{}", encoding="utf-8")
+        assert ctx.embedding_model_is_cached() is True
+
+        # Reloading to an uncached model resets cached status to False.
+        uncached_cfg = cfg.model_copy(
+            update={
+                "embedding": EmbeddingSettings(
+                    model_name="BAAI/bge-small-en-v1.5",
+                    local_model_path=tmp_path / "models" / "bge-small-en-v1.5",
+                    device="cpu",
+                )
+            }
+        )
+        ctx.reload_config(uncached_cfg)
+        assert ctx.embedding_generator.is_loaded is False
+        assert ctx.embedding_model_is_cached() is False
+
+        # Once loaded in memory, embedding_model_is_cached() returns True even without disk files.
+        class _InMemoryTransformer:
+            def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+                pass
+
+            def save(self, _path: str) -> None:
+                pass
+
+            def encode(self, _text: str, **_kwargs: Any) -> list[float]:
+                return [0.1, 0.2]
+
+        monkeypatch.setattr(
+            "linkedin_idea_to_post.adapters.embedding.embedding_generator.SentenceTransformer",
+            _InMemoryTransformer,
+        )
+        ctx.embedding_generator.embed_text("hello")
+        assert ctx.embedding_generator.is_loaded is True
+        assert not is_embedding_model_cached(uncached_cfg.embedding)
+        assert ctx.embedding_model_is_cached() is True
+
+        # Changing the embedding model again drops the loaded generator and returns False.
+        other_uncached_cfg = uncached_cfg.model_copy(
+            update={
+                "embedding": EmbeddingSettings(
+                    model_name="intfloat/e5-small-v2",
+                    local_model_path=tmp_path / "models" / "e5-small-v2",
+                    device="cpu",
+                )
+            }
+        )
+        ctx.reload_config(other_uncached_cfg)
+        assert ctx.embedding_model_is_cached() is False
+    finally:
+        ctx.close()
+
+
+def test_csv_preview_and_delete_post_do_not_load_sentence_transformer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    st_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+
+    class _FakeSentenceTransformer:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            st_calls.append((args, kwargs))
+
+        def save(self, path: str) -> None:
+            (Path(path) / "config.json").write_text("{}", encoding="utf-8")
+
+        def encode(self, _text: str, **_kwargs: Any) -> list[float]:
+            return [0.1, 0.2]
+
+    monkeypatch.setattr(
+        "linkedin_idea_to_post.adapters.embedding.embedding_generator.SentenceTransformer",
+        _FakeSentenceTransformer,
+    )
+
+    cfg = _make_config(tmp_path, "lazy_emb", page_size=15)
+    ctx = AppContext(config=cfg, offline=True)
+    try:
+        raw_csv = (
+            "Date,ShareLink,ShareCommentary\n"
+            "2026-03-15 10:00:00,https://www.linkedin.com/feed/update/urn%3Ali%3Ashare%3A7523857626154266624,Hello\n"
+        )
+        prepared = ctx.csv_importer.prepare_text(raw_csv)
+        assert len(prepared.posts) == 1
+        assert st_calls == []
+
+        ctx.post_store_manager.delete_post(uuid4())
+        assert st_calls == []
+
+        # Saving a post loads SentenceTransformer on demand and persists the post.
+        post = prepared.posts[0]
+        ctx.post_store_manager.save_post(post)
+        assert len(st_calls) == 1
+        assert ctx.embedding_generator.is_loaded is True
+        saved = ctx.post_storage.get(post.id)
+        assert isinstance(saved, Post)
+        assert saved.id == post.id
     finally:
         ctx.close()

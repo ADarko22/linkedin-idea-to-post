@@ -46,8 +46,8 @@ def test_build_llm_online_without_api_key_raises_configuration_error():
     ("model", "expected_provider", "expected_model_id"),
     [
         ("gemini/gemini-3.5-flash-lite", "gemini", "gemini-3.5-flash-lite"),
-        ("gemini/gemini-4-hydrogen", "gemini", "gemini-4-hydrogen"),
-        ("gemini/gemini-4-neon", "gemini", "gemini-4-neon"),
+        ("google/gemini-3.5-flash-lite", "gemini", "gemini-3.5-flash-lite"),
+        ("gemini-3.5-flash-lite", "gemini", "gemini-3.5-flash-lite"),
         ("openai/gpt-6.1-sol", "openai", "gpt-6.1-sol"),
         ("anthropic/claude-fable-5-2", "anthropic", "claude-fable-5-2"),
     ],
@@ -69,7 +69,10 @@ def test_build_llm_online_constructs_supported_providers(
     assert expected_model_id in llm.model
     assert llm.api_key == "sk-test-secret-123"
     assert llm.temperature == 0.7
-    assert getattr(llm, "max_tokens", None) == 1024
+    if expected_provider == "gemini":
+        assert getattr(llm, "max_output_tokens", None) == 1024
+    else:
+        assert getattr(llm, "max_tokens", None) == 1024
 
 
 @pytest.mark.parametrize(

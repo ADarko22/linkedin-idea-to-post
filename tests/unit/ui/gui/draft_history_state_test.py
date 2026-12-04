@@ -133,3 +133,23 @@ def test_draft_history_state_sync_config_updates_cap_without_dropping_existing()
         "Draft 4",
     ]
     assert state.active == 1
+
+
+def test_draft_history_state_mark_entry_saved_targets_captured_entry_after_switch() -> (
+    None
+):
+    state = DraftHistoryState()
+    state.record_draft(_make_draft("Draft A"), DraftContext(target_word_count=150))
+    state.record_draft(_make_draft("Draft B"), DraftContext(target_word_count=150))
+
+    entry_a = state.select_history(0, "Draft B")
+    assert state.current() is entry_a
+
+    # User switches to Draft B while Draft A is still saving asynchronously.
+    entry_b = state.select_history(1, "Draft A")
+    assert state.current() is entry_b
+
+    state.mark_entry_saved(entry_a, "AI_DRAFT · DRAFT")
+
+    assert entry_a.saved == "AI_DRAFT · DRAFT"
+    assert entry_b.saved is None

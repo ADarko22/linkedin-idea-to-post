@@ -6,7 +6,11 @@ from crewai.tools import BaseTool
 from crewai.utilities.types import LLMMessage
 from pydantic import BaseModel
 
-from linkedin_idea_to_post.config import ConfigurationError, LlmSettings
+from linkedin_idea_to_post.config import (
+    ConfigurationError,
+    LlmSettings,
+    resolve_llm_provider,
+)
 
 
 def build_llm(llm_settings: LlmSettings | None, offline: bool = False) -> BaseLLM:
@@ -26,12 +30,20 @@ def build_llm(llm_settings: LlmSettings | None, offline: bool = False) -> BaseLL
             hint="Configure your API key in your configuration or set WRITER_LLM__API_KEY.",
         )
 
+    provider = resolve_llm_provider(llm_settings.model)
+    # CrewAI's native Gemini provider uses `max_output_tokens` instead of `max_tokens`.
+    token_kwargs: dict[str, Any] = (
+        {"max_output_tokens": llm_settings.max_tokens}
+        if provider is not None and provider.id == "gemini"
+        else {"max_tokens": llm_settings.max_tokens}
+    )
     try:
+        # CrewAI raises ImportError on missing extras and ValueError on unknown routes.
         return LLM(
             model=llm_settings.model,
             api_key=api_key,
             temperature=llm_settings.temperature,
-            max_tokens=llm_settings.max_tokens,
+            **token_kwargs,
         )
     except (ImportError, ValueError) as exc:
         raise ConfigurationError(

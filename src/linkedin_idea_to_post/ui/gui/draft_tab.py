@@ -189,15 +189,24 @@ def build_draft_tab(
         if not idea:
             ui.notify("Write an idea first.", type="warning")
             return
+        target_word_count = int(words_input.value or DEFAULT_TARGET_WORDS)
 
         async def _build() -> None:
-            draft_ctx = await run_blocking(
-                lambda: ctx.draft_context_service.create_context(
-                    idea=idea,
-                    target_word_count=int(words_input.value or DEFAULT_TARGET_WORDS),
-                ),
-                ctx=ctx,
-            )
+            try:
+                draft_ctx = await layout.run_with_embedding_feedback(
+                    ctx,
+                    lambda: ctx.draft_context_service.create_context(
+                        idea=idea,
+                        target_word_count=target_word_count,
+                    ),
+                )
+            except Exception as exc:
+                if build_btn.is_deleted:
+                    return
+                ui.notify(f"Failed to build context: {exc}", type="negative")
+                return
+            if build_btn.is_deleted:
+                return
             ctx_state.merge_auto(draft_ctx)
             ctx_dialog.refresh()
             ctx_dialog.open()
@@ -257,13 +266,24 @@ def build_draft_tab(
         except ValueError as exc:
             ui.notify(str(exc), type="warning")
             return
-        if prepared is None:
+        target_entry = hist_state.current()
+        if prepared is None or target_entry is None:
             return
         post, saved_label = prepared
 
         async def _save() -> None:
-            await run_blocking(lambda: ctx.post_store_manager.save_post(post), ctx=ctx)
-            hist_state.mark_active_saved(saved_label)
+            try:
+                await layout.run_with_embedding_feedback(
+                    ctx, lambda: ctx.post_store_manager.save_post(post)
+                )
+            except Exception as exc:
+                if editor.is_deleted:
+                    return
+                ui.notify(f"Failed to save post: {exc}", type="negative")
+                return
+            hist_state.mark_entry_saved(target_entry, saved_label)
+            if editor.is_deleted:
+                return
             render_history()
             sync_status()
             ui.notify(f"Saved ({saved_label}).", type="positive")
